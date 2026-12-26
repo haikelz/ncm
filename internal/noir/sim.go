@@ -21,6 +21,8 @@ type Sim struct {
 	Colors  [maxProfile + 1][tableLen]byte
 	Macros  [24 * macroBlock]byte
 	Screen  [1 << 16]byte
+	Painted [tableLen]byte // live colors
+	Live    bool
 	Fail    byte // answer an error to this command
 	factory [tableLen]byte
 	leds    [maxKeyCount]byte
@@ -123,6 +125,12 @@ func (s *Sim) run(
 		return load(s.leds[:])
 	case cmdBattery:
 		return load([]byte{0x4f, 1, 0, 0, 0, 0}) // as a real keyboard answered while charging
+	case cmdPaint:
+		s.Live = true
+		return store(s.Painted[:])
+	case cmdEndPaint:
+		s.Live = false
+		return true
 	case cmdWriteColors:
 		return store(table(&s.Colors))
 	case cmdWriteConfig:

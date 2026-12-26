@@ -33,6 +33,8 @@ const (
 	cmdWriteKeys   command = 0x09
 	cmdReadColors  command = 0x0a
 	cmdWriteColors command = 0x0b
+	cmdPaint       command = 0x12
+	cmdEndPaint    command = 0x13
 	cmdReadMacros  command = 0x14
 	cmdWriteMacros command = 0x15
 	cmdBattery     command = 0x1a

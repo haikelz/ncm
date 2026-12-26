@@ -60,7 +60,10 @@ func (a *App) Serve(ctx context.Context, l net.Listener) error {
 		return fmt.Errorf("serve the page: %w", err)
 	}
 
-	return <-finished
+	err = <-finished
+	a.StopLive()
+
+	return err
 }
 
 // Handler serves the web UI and its API. It is meant for a loopback address only.
@@ -80,6 +83,8 @@ func (a *App) Handler() (http.Handler, error) {
 	mux.Handle("PUT /api/keymap", endpoint(a.putKeymap))
 	mux.Handle("PUT /api/macros", endpoint(a.putMacros))
 	mux.Handle("PUT /api/colors/{slot}", endpoint(a.putColors))
+	mux.Handle("GET /api/live", endpoint(a.getLive))
+	mux.Handle("PUT /api/live", endpoint(a.putLive))
 	mux.Handle("PUT /api/clock", endpoint(a.putClock))
 	mux.Handle("POST /api/screen/preview", endpoint(previewScreen))
 	mux.Handle("PUT /api/screen", endpoint(a.putScreen))
@@ -103,7 +108,7 @@ func (fn endpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if err != nil {
 		w.WriteHeader(http.StatusBadRequest)
-		res = map[string]string{"error": message(r, err)}
+		res = map[string]string{"error": message(r.Pattern, err)}
 	}
 
 	if err := json.NewEncoder(w).Encode(res); err != nil {
@@ -182,6 +187,29 @@ func (a *App) putColors(r *http.Request) (any, error) {
 	}
 
 	return nil, a.SetColors(r.Context(), uint8(slot), req)
+}
+
+func (a *App) getLive(*http.Request) (any, error) {
+	return a.Live(), nil
+}
+
+func (a *App) putLive(r *http.Request) (any, error) {
+	var req struct {
+		Source string `json:"source"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+
+	if req.Source == "" {
+		a.StopLive()
+		return a.Live(), nil
+	}
+	if err := a.StartLive(r.Context(), req.Source); err != nil {
+		return nil, err
+	}
+
+	return a.Live(), nil
 }
 
 func (a *App) putClock(r *http.Request) (any, error) {

@@ -210,6 +210,54 @@ func TestStartedChangeFinishesAfterItsCallerLeaves(t *testing.T) {
 	}
 }
 
+func TestLiveLightsShareTheKeyboard(t *testing.T) {
+	a, sim := newSimApp(t, 0x0106)
+	connections := 0
+	connect := a.connect
+	a.connect = func(ctx context.Context) (hid.Info, noir.Transport, error) {
+		connections++
+		return connect(ctx)
+	}
+
+	must(t, a.StartLive(t.Context(), "cpu"))
+	must(t, a.UpdateSettings(t.Context(), func(s *noir.Settings) error {
+		s.Mode = 6
+
+		return nil
+	}))
+	if got := a.Live(); got.Running != "cpu" || got.Problem != "" {
+		t.Errorf("after a change the live lights are %+v", got)
+	}
+	a.StopLive()
+
+	if connections != 1 || sim.Config[1] != 6 {
+		t.Errorf("%d connections, effect %d", connections, sim.Config[1])
+	}
+	if sim.Live || a.Live().Running != "" {
+		t.Error("the keys were not given back")
+	}
+}
+
+func TestLiveLightsReportALostKeyboard(t *testing.T) {
+	a, sim := newSimApp(t, 0x0106)
+	sim.Fail = 0x12
+
+	if a.RunLive(t.Context(), "cpu") == nil {
+		t.Error("the keyboard's error was ignored")
+	}
+	if got := a.Live(); got.Running != "" || got.Problem == "" {
+		t.Errorf("live lights are %+v", got)
+	}
+}
+
+func TestLiveLightsNeedTestedFirmware(t *testing.T) {
+	a, sim := newSimApp(t, 0x0105)
+
+	if a.StartLive(t.Context(), "cpu") == nil || a.Live().Running != "" || sim.Live {
+		t.Error("live lights started on untested firmware")
+	}
+}
+
 func TestServerRejectsOtherSites(t *testing.T) {
 	a, sim := newSimApp(t, 0x0106)
 	before := sim.Config

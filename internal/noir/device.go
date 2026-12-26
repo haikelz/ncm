@@ -389,6 +389,39 @@ func (d *Device) RestoreMemory(ctx context.Context, m Memory) error {
 	return d.writeColors(ctx, m.Colors)
 }
 
+// Paint shows one color per key in Keys until EndPaint, or until paints stop coming. It writes
+// only to working memory, so it does not wear the keyboard out.
+func (d *Device) Paint(ctx context.Context, colors []RGB) error {
+	buf := make([]byte, 0, tableLen)
+	for i, k := range Keys {
+		s, ok := d.slots[k.ID]
+		if !ok || i >= len(colors) {
+			continue
+		}
+
+		end := s.led*3 + 3
+		if end > tableLen {
+			continue
+		}
+		buf = buf[:max(len(buf), end)]
+		copy(buf[end-3:], colors[i][:])
+	}
+
+	if err := d.c.write(ctx, cmdPaint, 0, buf); err != nil {
+		return fmt.Errorf("paint keys: %w", err)
+	}
+
+	return nil
+}
+
+func (d *Device) EndPaint(ctx context.Context) error {
+	if _, err := d.c.exchange(ctx, cmdEndPaint, 0, 0, nil); err != nil {
+		return fmt.Errorf("end live lights: %w", err)
+	}
+
+	return nil
+}
+
 // SetScreen uploads frames and shows them.
 func (d *Device) SetScreen(
 	ctx context.Context,

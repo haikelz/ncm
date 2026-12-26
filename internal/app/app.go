@@ -88,12 +88,14 @@ func Simulated() Connector {
 }
 
 type App struct {
-	mu       sync.Mutex
-	dir      string
-	connect  Connector
-	info     hid.Info
-	state    State
-	backedUp bool
+	mu          sync.Mutex
+	dir         string
+	connect     Connector
+	info        hid.Info
+	state       State
+	backedUp    bool
+	live        *liveRun
+	liveProblem string
 }
 
 // Default returns the app for the real keyboard, or for a simulated one with a throwaway record.
@@ -154,19 +156,33 @@ func (a *App) State() (State, error) {
 	return a.state, nil
 }
 
-// read opens the keyboard for one operation only. The interface also carries typed keys, so
-// NCM does not keep it open, and hid.Open lets one process in at a time. The state is read
-// after that, because another ncm process may have just changed it.
+// read opens the keyboard for one operation only, unless live lights already hold it open. The
+// interface also carries typed keys, so NCM does not keep it open without a need, and hid.Open
+// lets one process in at a time. The state is read after that, because another ncm process may
+// have just changed it.
 func (a *App) read(ctx context.Context, fn func(d *noir.Device) error) (err error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+
+	if a.live != nil {
+		return a.use(ctx, a.live.transport, fn)
+	}
 
 	info, t, err := a.connect(ctx)
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, t.Close()) }()
+	a.info = info
 
+	return a.use(ctx, t, fn)
+}
+
+func (a *App) use(
+	ctx context.Context,
+	t noir.Transport,
+	fn func(d *noir.Device) error,
+) error {
 	if err := a.load(); err != nil {
 		return err
 	}
@@ -175,7 +191,6 @@ func (a *App) read(ctx context.Context, fn func(d *noir.Device) error) (err erro
 	if err != nil {
 		return err
 	}
-	a.info = info
 
 	return fn(d)
 }

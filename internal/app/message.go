@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"net/http"
 	"unicode"
 	"unicode/utf8"
 
@@ -60,13 +59,13 @@ var messages = []struct {
 
 // message turns an error into text for the page. The page never sees the text of an error that
 // was not written for it, so everything else goes to the log.
-func message(r *http.Request, err error) string {
+func message(doing string, err error) string {
 	var refusal *noir.Refusal
 	if errors.As(err, &refusal) {
 		return sentence(refusal.Reason)
 	}
 
-	slog.Error("handle request", "request", r.Pattern, "error", err)
+	slog.Error("operation failed", "operation", doing, "error", err)
 	for _, m := range messages {
 		if errors.Is(err, m.err) {
 			return m.text

@@ -63,6 +63,17 @@
               <button type="button" class="primary" id="save-colors">Save and show colors</button>
             </div>
           </div>
+          <form id="live-form">
+            <h2 id="live-title">Live lights</h2>
+            <p>
+              The keys follow your computer while NCM is open. Your saved lighting comes back when you turn
+              this off.
+            </p>
+            <div id="live-sources" class="chips" role="radiogroup" aria-labelledby="live-title"></div>
+            <p class="quiet" id="live-help"></p>
+            <p id="live-state" role="status"></p>
+            <div class="actions"><button class="primary">Apply live lights</button></div>
+          </form>
         </section>
         <section role="tabpanel" id="keys" aria-labelledby="tab-keys" hidden>
           <p id="key-hint">Click a key above to change what it does.</p>

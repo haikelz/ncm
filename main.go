@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"ncm/internal/app"
+	"ncm/internal/live"
 	"ncm/internal/noir"
 )
 
@@ -23,6 +24,7 @@ Usage:
   ncm serve [--addr 127.0.0.1:8282] [--sim]   open the web interface
   ncm probe                                   print what the keyboard reports; changes nothing
   ncm light [--mode Normal] [--color #ff0000] [--brightness 0-4] [--speed 0-4] [--rainbow=false]
+  ncm live [--sim] SOURCE                     let the lights follow something until Ctrl+C
   ncm set [--polling 1000] [--nkro=true] [--winlock=false] [--swap-wasd=false]
           [--screen Status|Rocket|Timeless82|Turntable|Pictures]
   ncm keys [CapsLock=Esc F1=LCtrl+C ...]      replace the keymap; no arguments resets every key
@@ -66,6 +68,8 @@ func run(ctx context.Context, args []string) error {
 		return probe(ctx, a)
 	case "light":
 		return light(ctx, a, fl, args)
+	case "live":
+		return liveLights(ctx, a, fl, args)
 	case "set":
 		return set(ctx, a, fl, args)
 	case "keys":
@@ -171,6 +175,36 @@ func light(
 	f.toggle("rainbow", "use many colors", func(s *noir.Settings) *bool { return &s.Rainbow })
 
 	return f.apply(ctx, a, args)
+}
+
+func liveLights(
+	ctx context.Context,
+	a *app.App,
+	fl *flag.FlagSet,
+	args []string,
+) error {
+	sim := fl.Bool("sim", false, "use a simulated keyboard")
+	if err := fl.Parse(args); err != nil {
+		return err
+	}
+	if fl.NArg() != 1 {
+		var names []string
+		for _, s := range live.Sources {
+			names = append(names, s.ID)
+		}
+
+		return fmt.Errorf("usage: ncm live SOURCE, where SOURCE is one of: %s", strings.Join(names, ", "))
+	}
+
+	if *sim {
+		var err error
+		a, err = app.Default(true)
+		if err != nil {
+			return err
+		}
+	}
+
+	return a.RunLive(ctx, fl.Arg(0))
 }
 
 func set(
