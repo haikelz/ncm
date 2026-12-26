@@ -2,6 +2,7 @@
 package hid
 
 import (
+	"context"
 	"errors"
 	"os"
 	"syscall"
@@ -12,9 +13,16 @@ const (
 	reportLen = 64
 	configID  = 0x04
 	lockWait  = 5 * time.Second
+	lockRetry = 50 * time.Millisecond
 )
 
-var ErrNotFound = errors.New("no Timeless82 found on USB; connect the cable and set the keyboard to wired mode")
+var (
+	ErrNotFound     = errors.New("no Timeless82 found on USB; connect the cable and set the keyboard to wired mode")
+	ErrBusy         = errors.New("another ncm process is using the keyboard")
+	ErrDisconnected = errors.New("keyboard disconnected")
+	ErrNoPermission = errors.New("no permission to open the keyboard")
+	ErrMacBlocked   = errors.New("macOS blocks NCM from the keyboard")
+)
 
 type Info struct {
 	Path    string
@@ -23,46 +31,61 @@ type Info struct {
 }
 
 // lock keeps a second ncm process out, because each would receive the other's replies.
-func lock(f *os.File) error {
+func lock(ctx context.Context, f *os.File) error {
 	raw, err := f.SyscallConn()
 	if err != nil {
 		return err
 	}
-	deadline := time.Now().Add(lockWait)
+
+	ctx, cancel := context.WithTimeoutCause(ctx, lockWait, ErrBusy)
+	defer cancel()
+
+	retry := time.NewTicker(lockRetry)
+	defer retry.Stop()
+
 	for {
 		var held error
-		if err := raw.Control(func(fd uintptr) { held = syscall.Flock(int(fd), syscall.LOCK_EX|syscall.LOCK_NB) }); err != nil {
+		if err := raw.Control(func(fd uintptr) {
+			held = syscall.Flock(int(fd), syscall.LOCK_EX|syscall.LOCK_NB)
+		}); err != nil {
 			return err
 		}
 		if !errors.Is(held, syscall.EWOULDBLOCK) {
 			return held
 		}
-		if time.Now().After(deadline) {
-			return errors.New("another ncm process is using the keyboard")
+
+		select {
+		case <-ctx.Done():
+			return context.Cause(ctx)
+		case <-retry.C:
 		}
-		time.Sleep(50 * time.Millisecond)
 	}
 }
 
-// Read returns the next configuration reply. A zero timeout only checks for a waiting one.
-func (c *Conn) Read(timeout time.Duration) ([]byte, error) {
-	var r []byte
-	ok := true
-	if timeout <= 0 {
+// Read returns the next configuration reply.
+func (c *Conn) Read(ctx context.Context) ([]byte, error) {
+	select {
+	case r, ok := <-c.replies:
+		if !ok {
+			return nil, ErrDisconnected
+		}
+
+		return r, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// Discard drops the replies that already arrived.
+func (c *Conn) Discard() error {
+	for {
 		select {
-		case r, ok = <-c.replies:
+		case _, ok := <-c.replies:
+			if !ok {
+				return ErrDisconnected
+			}
 		default:
-			return nil, os.ErrDeadlineExceeded
-		}
-	} else {
-		select {
-		case r, ok = <-c.replies:
-		case <-time.After(timeout):
-			return nil, os.ErrDeadlineExceeded
+			return nil
 		}
 	}
-	if !ok {
-		return nil, errors.New("keyboard disconnected")
-	}
-	return r, nil
 }

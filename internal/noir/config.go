@@ -15,6 +15,8 @@ const configLen = 56
 // understand keep the value they had when the block was read.
 type config [configLen]byte
 
+var ErrUnknownSettings = errors.New("the settings block has values NCM does not know")
+
 const (
 	cfgMode         = 0x01
 	cfgBrightness   = 0x02
@@ -34,10 +36,8 @@ const (
 
 	screenCustom = 4 // the uploaded frames
 	maxLevel     = 4
-	// ColorSlots is how many per-key color sets the keyboard stores.
-	ColorSlots = 5
-	// ModeCustom shows the per-key colors of the selected slot.
-	ModeCustom = 19
+	ColorSlots   = 5
+	ModeCustom   = 19 // shows the per-key colors of the selected slot
 )
 
 type Mode struct {
@@ -47,14 +47,36 @@ type Mode struct {
 
 // Modes lists the lighting effects under the names the Windows app shows.
 var Modes = []Mode{
-	{1, "Corrugated"}, {2, "Cloud"}, {3, "Serpentine"}, {4, "Spectrum"}, {5, "Breath"},
-	{6, "Normal"}, {7, "Reaction"}, {8, "Ripples"}, {9, "Traverse"}, {10, "Stars"},
-	{11, "Flowers"}, {12, "Roll"}, {13, "Wave"}, {14, "Cartoon"}, {15, "Rain"},
-	{16, "Scan"}, {17, "Surmount"}, {18, "Speed"}, {ModeCustom, "Custom"}, {20, "Off"},
+	{ID: 1, Name: "Corrugated"},
+	{ID: 2, Name: "Cloud"},
+	{ID: 3, Name: "Serpentine"},
+	{ID: 4, Name: "Spectrum"},
+	{ID: 5, Name: "Breath"},
+	{ID: 6, Name: "Normal"},
+	{ID: 7, Name: "Reaction"},
+	{ID: 8, Name: "Ripples"},
+	{ID: 9, Name: "Traverse"},
+	{ID: 10, Name: "Stars"},
+	{ID: 11, Name: "Flowers"},
+	{ID: 12, Name: "Roll"},
+	{ID: 13, Name: "Wave"},
+	{ID: 14, Name: "Cartoon"},
+	{ID: 15, Name: "Rain"},
+	{ID: 16, Name: "Scan"},
+	{ID: 17, Name: "Surmount"},
+	{ID: 18, Name: "Speed"},
+	{ID: ModeCustom, Name: "Custom"},
+	{ID: 20, Name: "Off"},
 }
 
-// Screens lists what the display can show after the startup logo. Fn+Ins steps through them.
-var Screens = []Mode{{0, "Status"}, {1, "Rocket"}, {2, "Timeless82"}, {3, "Turntable"}, {screenCustom, "Pictures"}}
+// Screens lists what the display can show after the startup logo.
+var Screens = []Mode{
+	{ID: 0, Name: "Status"},
+	{ID: 1, Name: "Rocket"},
+	{ID: 2, Name: "Timeless82"},
+	{ID: 3, Name: "Turntable"},
+	{ID: screenCustom, Name: "Pictures"},
+}
 
 var pollingRates = []int{1000, 500, 250, 125}
 
@@ -63,16 +85,25 @@ type RGB [3]uint8
 func ParseRGB(s string) (RGB, error) {
 	b, err := hex.DecodeString(strings.TrimPrefix(s, "#"))
 	if err != nil || len(b) != 3 {
-		return RGB{}, fmt.Errorf("color %q is not in the form #rrggbb", s)
+		return RGB{}, Refuse("color %q is not in the form #rrggbb", s)
 	}
+
 	return RGB(b), nil
 }
 
-func (c RGB) MarshalText() ([]byte, error) { return []byte("#" + hex.EncodeToString(c[:])), nil }
+func (c RGB) MarshalText() ([]byte, error) {
+	return []byte("#" + hex.EncodeToString(c[:])), nil
+}
 
-func (c *RGB) UnmarshalText(b []byte) (err error) {
-	*c, err = ParseRGB(string(b))
-	return err
+func (c *RGB) UnmarshalText(b []byte) error {
+	parsed, err := ParseRGB(string(b))
+	if err != nil {
+		return err
+	}
+
+	*c = parsed
+
+	return nil
 }
 
 type Settings struct {
@@ -92,67 +123,102 @@ type Settings struct {
 }
 
 func (c *config) settings() (Settings, error) {
-	if int(c[cfgPolling]) >= len(pollingRates) || c[cfgDelay] > maxLevel || c[cfgBrightness] > maxLevel || c[cfgColorSlot] >= ColorSlots {
-		return Settings{}, fmt.Errorf("the settings block has values NCM does not know: % x", c[:])
+	if int(c[cfgPolling]) >= len(pollingRates) ||
+		c[cfgDelay] > maxLevel ||
+		c[cfgBrightness] > maxLevel ||
+		c[cfgColorSlot] >= ColorSlots {
+		return Settings{}, fmt.Errorf("%w: % x", ErrUnknownSettings, c[:])
 	}
+
 	return Settings{
-		Mode: c[cfgMode], Brightness: c[cfgBrightness], Speed: maxLevel - c[cfgDelay],
-		Direction: c[cfgDirection], Rainbow: c[cfgRainbow] != 0, Color: RGB(c[cfgColor : cfgColor+3]),
-		ColorSlot: c[cfgColorSlot], SwapWASD: c[cfgSwapWASD] != 0, NKRO: c[cfgNKRO] != 0,
-		WinLock: c[cfgWinLock] != 0, PollingHz: pollingRates[c[cfgPolling]], Screen: c[cfgScreenMode],
-		FrameMS: int(c[cfgFrameMS]) | int(c[cfgFrameMS+1])<<8,
+		Mode:       c[cfgMode],
+		Brightness: c[cfgBrightness],
+		Speed:      maxLevel - c[cfgDelay],
+		Direction:  c[cfgDirection],
+		Rainbow:    c[cfgRainbow] != 0,
+		Color:      RGB(c[cfgColor : cfgColor+3]),
+		ColorSlot:  c[cfgColorSlot],
+		SwapWASD:   c[cfgSwapWASD] != 0,
+		NKRO:       c[cfgNKRO] != 0,
+		WinLock:    c[cfgWinLock] != 0,
+		PollingHz:  pollingRates[c[cfgPolling]],
+		Screen:     c[cfgScreenMode],
+		FrameMS:    int(c[cfgFrameMS]) | int(c[cfgFrameMS+1])<<8,
 	}, nil
 }
 
-// apply validates s and changes only the bytes whose setting differs from the block, so a
-// value the keyboard set itself, such as direction 255, survives an unrelated change.
+// apply changes only the bytes whose setting differs from the block, so a value the keyboard
+// set itself, such as direction 255, survives an unrelated change.
 func (c *config) apply(s Settings) error {
 	old, err := c.settings()
 	if err != nil {
 		return err
 	}
-	polling := -1
-	for i, hz := range pollingRates {
-		if hz == s.PollingHz {
-			polling = i
-		}
+	if err := c.check(s, old); err != nil {
+		return err
 	}
-	has := func(list []Mode, id uint8) bool {
-		return slices.ContainsFunc(list, func(m Mode) bool { return m.ID == id })
-	}
-	switch {
-	case s.Mode != old.Mode && !has(Modes, s.Mode):
-		return fmt.Errorf("unknown lighting mode %d", s.Mode)
-	case s.Screen != old.Screen && !has(Screens, s.Screen):
-		return fmt.Errorf("unknown screen %d", s.Screen)
-	case s.Screen != old.Screen && s.Screen == screenCustom && c[cfgScreenFrames] == 0:
-		return errors.New("the keyboard has no pictures yet; send one to the display first")
-	case s.Brightness > maxLevel || s.Speed > maxLevel:
-		return errors.New("brightness and speed go from 0 to 4")
-	case s.Direction > 3 && s.Direction != old.Direction:
-		return errors.New("direction goes from 0 to 3")
-	case s.ColorSlot >= ColorSlots:
-		return fmt.Errorf("color slot goes from 0 to %d", ColorSlots-1)
-	case polling < 0:
-		return errors.New("polling rate must be 125, 250, 500 or 1000 Hz")
-	case s.FrameMS < 0 || s.FrameMS > 0xffff:
-		return errors.New("frame time goes from 0 to 65535 ms")
-	}
-	c[cfgMode], c[cfgBrightness], c[cfgDelay], c[cfgDirection] = s.Mode, s.Brightness, maxLevel-s.Speed, s.Direction
+
+	c[cfgMode] = s.Mode
+	c[cfgBrightness] = s.Brightness
+	c[cfgDelay] = maxLevel - s.Speed
+	c[cfgDirection] = s.Direction
 	copy(c[cfgColor:], s.Color[:])
-	c[cfgColorSlot], c[cfgPolling], c[cfgScreenMode] = s.ColorSlot, byte(polling), s.Screen
+	c[cfgColorSlot] = s.ColorSlot
+	c[cfgPolling] = byte(slices.Index(pollingRates, s.PollingHz))
+	c[cfgScreenMode] = s.Screen
+	c.setFrameMS(s.FrameMS)
+
 	setFlag(&c[cfgRainbow], s.Rainbow)
 	setFlag(&c[cfgSwapWASD], s.SwapWASD)
 	setFlag(&c[cfgNKRO], s.NKRO)
 	setFlag(&c[cfgWinLock], s.WinLock)
-	c[cfgFrameMS], c[cfgFrameMS+1] = byte(s.FrameMS), byte(s.FrameMS>>8)
+
 	return nil
+}
+
+func (c *config) check(s Settings, old Settings) error {
+	switch {
+	case s.Mode != old.Mode && !hasMode(Modes, s.Mode):
+		return Refuse("unknown lighting effect %d", s.Mode)
+	case s.Screen != old.Screen && !hasMode(Screens, s.Screen):
+		return Refuse("unknown screen %d", s.Screen)
+	case s.Screen != old.Screen && s.Screen == screenCustom && c[cfgScreenFrames] == 0:
+		return Refuse("the keyboard has no pictures yet; send one to the display first")
+	case s.Brightness > maxLevel || s.Speed > maxLevel:
+		return Refuse("brightness and speed go from 0 to %d", maxLevel)
+	case s.Direction > 3 && s.Direction != old.Direction:
+		return Refuse("direction goes from 0 to 3")
+	case s.ColorSlot >= ColorSlots:
+		return Refuse("color set goes from 0 to %d", ColorSlots-1)
+	case !slices.Contains(pollingRates, s.PollingHz):
+		return Refuse("polling rate must be 125, 250, 500 or 1000 Hz")
+	}
+
+	return checkFrameMS(s.FrameMS)
+}
+
+func hasMode(list []Mode, id uint8) bool {
+	return slices.ContainsFunc(list, func(m Mode) bool { return m.ID == id })
+}
+
+func checkFrameMS(ms int) error {
+	if ms < 0 || ms > 0xffff {
+		return Refuse("time per frame goes from 0 to 65535 ms")
+	}
+
+	return nil
+}
+
+func (c *config) setFrameMS(ms int) {
+	c[cfgFrameMS] = byte(ms)
+	c[cfgFrameMS+1] = byte(ms >> 8)
 }
 
 func setFlag(b *byte, on bool) {
 	if on == (*b != 0) {
 		return
 	}
+
 	*b = 0
 	if on {
 		*b = 1
@@ -169,5 +235,6 @@ func (c *config) setClock(t time.Time) {
 func (c config) sameSettings(o config) bool {
 	clear(c[cfgClock : cfgClock+3])
 	clear(o[cfgClock : cfgClock+3])
+
 	return c == o
 }

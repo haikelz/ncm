@@ -5,10 +5,9 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"log/slog"
 	"net"
-	"net/http"
 	"os"
-	"time"
 
 	"ncm/internal/app"
 
@@ -40,8 +39,11 @@ func run() error {
 		return fmt.Errorf("listen on this computer: %w", err)
 	}
 
-	srv := &http.Server{Handler: a.Handler()}
-	go srv.Serve(l)
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+
+	served := make(chan error, 1)
+	go func() { served <- a.Serve(ctx, l) }()
 
 	var window *mygo.Window
 	mygo.App.WhenReady(func() {
@@ -63,11 +65,11 @@ func run() error {
 		}
 	})
 	mygo.App.OnQuit(func() {
-		// Closing the window lets a change that is being sent to the keyboard finish.
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-
-		srv.Shutdown(ctx)
+		// macOS may end the process right after this returns, so the wait belongs here.
+		stop()
+		if err := <-served; err != nil {
+			slog.Error("stop the page's server", "error", err)
+		}
 	})
 
 	return mygo.App.Run()

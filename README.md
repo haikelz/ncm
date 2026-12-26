@@ -166,9 +166,10 @@ screen**.
 | What you see | What to do |
 | --- | --- |
 | "No Timeless82 found on USB" | Connect the cable and set the switch under the keyboard to wired mode. Then press **Try again**. |
-| "No permission to open …" (Linux) | Do steps 4 and 5 of [Install on Linux](#install-on-linux). |
+| "NCM has no permission to open the keyboard" (Linux) | Do steps 4 and 5 of [Install on Linux](#install-on-linux). |
 | "macOS blocks NCM from the keyboard" | Allow NCM under Input Monitoring, then quit and reopen it. |
-| "Another ncm process is using the keyboard" | Wait a few seconds and try again. If it stays, close other NCM windows and stop `ncm serve`. |
+| "Another NCM is using the keyboard" | Wait a few seconds and try again. If it stays, close other NCM windows and stop `ncm serve`. |
+| "The keyboard did not answer" | Unplug the cable, plug it back in and try again. |
 | "NCM only reads from this keyboard" | Your firmware is not 1.06. NCM changes nothing, to protect the keyboard. |
 | The NCM window does not open (Linux) | Install WebKitGTK 6.0, then run `ncm-desktop` in a terminal to see the error. |
 | `ncm: command not found` | Add `~/.local/bin` to your `PATH`, or run `~/.local/bin/ncm`. |
@@ -215,7 +216,7 @@ The page shows "Firmware 1.06 · profile 1 · battery 79%, charging".
 
 | Command | What it does |
 | --- | --- |
-| `gofmt -l .` | Lists files that need formatting; prints nothing when all are formatted |
+| `make lint` | Checks formatting and code; needs [golangci-lint](https://golangci-lint.run) 2 and Node.js |
 | `make test` | Runs `go vet` for Linux and macOS, and the tests with the race detector |
 | `make build` | Builds `dist/ncm` and the desktop app |
 | `make macos` | Builds `dist/NCM-macos.zip` for Apple silicon and Intel |

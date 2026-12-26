@@ -1,7 +1,7 @@
 package noir
 
 import (
-	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -19,6 +19,8 @@ const (
 	keyFn       = 110
 	ActionNone  = "None"
 	macroPrefix = "Macro:"
+
+	groupModifiers = "Modifiers"
 )
 
 // Key is one physical key. ID is the index the Windows app uses; X, Y, W and H come from its
@@ -45,23 +47,28 @@ var bindings = buildBindings()
 
 func buildBindings() []namedBinding {
 	var out []namedBinding
+
 	add := func(group string, kind byte, names string, codes ...byte) {
 		for i, n := range strings.Fields(names) {
 			b := binding{kind, 0, codes[i]}
 			if kind != bindKey {
 				b = binding{kind, codes[i*2], codes[i*2+1]}
 			}
-			out = append(out, namedBinding{n, group, b})
+
+			out = append(out, namedBinding{Name: n, Group: group, Bytes: b})
 		}
 	}
+
 	run := func(group, names string, first byte) {
 		for i, n := range strings.Fields(names) {
-			out = append(out, namedBinding{n, group, binding{bindKey, 0, first + byte(i)}})
+			out = append(out, namedBinding{Name: n, Group: group, Bytes: binding{bindKey, 0, first + byte(i)}})
 		}
 	}
+
 	for i, n := range modifierNames {
-		out = append(out, namedBinding{n, "Modifiers", binding{bindKey, 1 << i, 0}})
+		out = append(out, namedBinding{Name: n, Group: groupModifiers, Bytes: binding{bindKey, 1 << i, 0}})
 	}
+
 	run("Letters", "A B C D E F G H I J K L M N O P Q R S T U V W X Y Z", 0x04)
 	run("Numbers", "1 2 3 4 5 6 7 8 9 0", 0x1e)
 	run("Editing", "Enter Esc Backspace Tab Space", 0x28)
@@ -76,9 +83,12 @@ func buildBindings() []namedBinding {
 		0xcd, 0, 0xb7, 0, 0xb6, 0, 0xb5, 0, 0xea, 0, 0xe9, 0, 0xe2, 0, 0x83, 1, 0x94, 1, 0x92, 1, 0x8a, 1,
 		0x23, 2, 0x21, 2, 0x24, 2, 0x25, 2, 0x27, 2, 0x26, 2, 0x2a, 2)
 	add("System", bindSystem, "Power Sleep Wake", 1, 0, 2, 0, 4, 0)
-	return append(out,
-		namedBinding{"Fn", "System", binding{bindFn, 1, 0}},
-		namedBinding{ActionNone, "System", binding{bindKey, 0, 0}})
+
+	return append(
+		out,
+		namedBinding{Name: "Fn", Group: "System", Bytes: binding{bindFn, 1, 0}},
+		namedBinding{Name: ActionNone, Group: "System", Bytes: binding{bindKey, 0, 0}},
+	)
 }
 
 var modifierNames = []string{"LCtrl", "LShift", "LAlt", "LWin", "RCtrl", "RShift", "RAlt", "RWin"}
@@ -89,6 +99,7 @@ func lookupBinding(name string) (namedBinding, bool) {
 			return b, true
 		}
 	}
+
 	return namedBinding{}, false
 }
 
@@ -107,8 +118,10 @@ func ActionGroups() []ActionGroup {
 			at[b.Group] = i
 			out = append(out, ActionGroup{Name: b.Group})
 		}
+
 		out[i].Actions = append(out[i].Actions, b.Name)
 	}
+
 	return out
 }
 
@@ -117,54 +130,81 @@ var macroTriggers = []string{"normal", "until-release", "while-pressed", "releas
 // parseAction turns "A", "LCtrl+C", "VolumeUp", "None" or "Macro:Name:trigger" into bytes.
 // A macro trigger is one of macroTriggers or a repeat count such as "x3".
 func parseAction(s string, macros []Macro) (binding, error) {
-	if rest, ok := strings.CutPrefix(s, macroPrefix); ok {
-		name, trigger, _ := strings.Cut(rest, ":")
-		for i, m := range macros {
-			if m.Name != name {
-				continue
-			}
-			if n, ok := strings.CutPrefix(trigger, "x"); ok {
-				count, err := strconv.ParseUint(n, 10, 8)
-				if err != nil || count == 0 {
-					return binding{}, fmt.Errorf("repeat count in %q must be 1 to 255", s)
-				}
-				return binding{bindMacroN, byte(i), byte(count)}, nil
-			}
-			for t, known := range macroTriggers {
-				if trigger == known || trigger == "" {
-					return binding{bindMacro, byte(i), byte(t)}, nil
-				}
-			}
-			return binding{}, fmt.Errorf("unknown macro trigger %q", trigger)
-		}
-		return binding{}, fmt.Errorf("a key uses macro %q, which is not saved", name)
+	if macro, ok := strings.CutPrefix(s, macroPrefix); ok {
+		return parseMacroAction(macro, macros)
 	}
 	if mod, key, ok := strings.Cut(s, "+"); ok {
-		m, okM := lookupBinding(mod)
-		k, okK := lookupBinding(key)
-		if !okM || !okK || m.Group != "Modifiers" || k.Bytes[0] != bindKey || k.Bytes[2] == 0 {
-			return binding{}, fmt.Errorf("%q is not a modifier plus a key, such as LCtrl+C", s)
-		}
-		return binding{bindKey, m.Bytes[1], k.Bytes[2]}, nil
+		return parseShortcut(mod, key)
 	}
+
 	b, ok := lookupBinding(s)
 	if !ok {
-		return binding{}, fmt.Errorf("unknown action %q", s)
+		return binding{}, Refuse("unknown action %q", s)
 	}
+
 	return b.Bytes, nil
+}
+
+func parseShortcut(mod string, key string) (binding, error) {
+	m, okM := lookupBinding(mod)
+	k, okK := lookupBinding(key)
+	if !okM || !okK || m.Group != groupModifiers || k.Bytes[0] != bindKey || k.Bytes[2] == 0 {
+		return binding{}, Refuse("%q is not a modifier plus a key, such as LCtrl+C", mod+"+"+key)
+	}
+
+	return binding{bindKey, m.Bytes[1], k.Bytes[2]}, nil
+}
+
+func parseMacroAction(s string, macros []Macro) (binding, error) {
+	name, trigger, _ := strings.Cut(s, ":")
+	i := slices.IndexFunc(macros, func(m Macro) bool { return m.Name == name })
+	if i < 0 {
+		return binding{}, Refuse("a key uses macro %q, which is not saved", name)
+	}
+
+	if n, ok := strings.CutPrefix(trigger, "x"); ok {
+		count, err := strconv.ParseUint(n, 10, 8)
+		if err != nil || count == 0 {
+			return binding{}, Refuse("macro %q must repeat 1 to 255 times", name)
+		}
+
+		return binding{bindMacroN, byte(i), byte(count)}, nil
+	}
+
+	if trigger == "" {
+		return binding{bindMacro, byte(i), 0}, nil
+	}
+
+	t := slices.Index(macroTriggers, trigger)
+	if t < 0 {
+		return binding{}, Refuse("unknown macro trigger %q", trigger)
+	}
+
+	return binding{bindMacro, byte(i), byte(t)}, nil
 }
 
 func buildKeys() []Key {
 	var keys []Key
+
 	add := func(id, x, y, w, h int, label, def string) {
-		keys = append(keys, Key{ID: id, Label: label, X: x, Y: y, W: w, H: h, Default: def})
+		keys = append(keys, Key{
+			ID:      id,
+			Label:   label,
+			X:       x,
+			Y:       y,
+			W:       w,
+			H:       h,
+			Default: def,
+		})
 	}
+
 	row := func(first, y int, labels, defs string, xs ...int) {
 		l, d := strings.Fields(labels), strings.Fields(defs)
 		for i, x := range xs {
 			add(first+i, x, y, 25, 27, l[i], d[i])
 		}
 	}
+
 	add(0, 88, 16, 28, 27, "Esc", "Esc")
 	fs := "F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12"
 	row(1, 16, fs, fs, 126, 156, 186, 217, 255, 287, 317, 347, 386, 416, 447, 478)
@@ -199,6 +239,7 @@ func buildKeys() []Key {
 	add(113, 491, 179, 25, 27, "←", "Left")
 	add(114, 521, 179, 25, 27, "↓", "Down")
 	add(115, 551, 179, 25, 27, "→", "Right")
+
 	return keys
 }
 
@@ -209,5 +250,16 @@ func CheckKeymap(actions map[int]string, macros []Macro) error {
 			return err
 		}
 	}
+
 	return nil
+}
+
+func UsesMacro(actions map[int]string) bool {
+	for _, a := range actions {
+		if strings.HasPrefix(a, macroPrefix) {
+			return true
+		}
+	}
+
+	return false
 }

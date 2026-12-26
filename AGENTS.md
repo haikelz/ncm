@@ -1,3 +1,38 @@
+# NCM
+
+NCM configures a Noir Timeless82 v1 keyboard over USB, on Linux and macOS. `README.md` explains the product,
+and `docs/PROTOCOL.md` the keyboard's commands.
+
+## Map
+
+- `main.go`: the command line
+- `desktop/`: the app window, made with mygo
+- `internal/app/`: backups, safety checks, the local web server, and the page in `web/`
+- `internal/noir/`: the protocol, pictures, macros and the simulator
+- `internal/hid/`: USB access, with one file per operating system
+
+NCM has no database and no accounts, so the layers below map to its packages: the page's handlers are in
+`internal/app/server.go`, the rules in `internal/app/app.go`, and access to the keyboard in `internal/noir`.
+
+## Commands
+
+```sh
+make lint     # formatting and static checks for Linux and macOS
+make test     # go vet and the tests, with the race detector
+make build    # dist/ncm and the desktop app
+```
+
+Try changes with `ncm serve --sim`. The simulator never touches a real keyboard.
+
+## Rules for the keyboard
+
+- Ask the owner before you send a command to the real keyboard that NCM has not sent before.
+- Never send command `04` or a firmware update command. They can damage the keyboard.
+- Send changes only through `App.write`. It checks the firmware version and saves a backup first.
+- Text for the person using NCM goes through `noir.Refuse` or `internal/app/message.go`. The page never shows
+  another error's text.
+- The configuration interface also carries typed keys. Drop every report except ID `04` where it is read.
+
 <!-- AI-GUIDELINES:BEGIN -->
 ## AI Engineering Guidelines
 

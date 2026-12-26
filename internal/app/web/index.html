@@ -1,163 +1,272 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>NCM · Timeless82</title>
-<link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css">
-<script type="module" src="app.js"></script>
-</head>
-<body>
-<header>
-  <h1>Noir Timeless82</h1>
-  <p id="device">Connecting…</p>
-</header>
-<div id="notice" role="alert" hidden><p></p><button id="retry" type="button">Try again</button></div>
-<main>
-  <section id="board" aria-label="Keyboard"></section>
-  <div role="tablist" aria-label="Sections">
-    <button role="tab" id="tab-light" aria-controls="light" type="button">Lighting</button>
-    <button role="tab" id="tab-keys" aria-controls="keys" type="button">Keys</button>
-    <button role="tab" id="tab-macros" aria-controls="macros" type="button">Macros</button>
-    <button role="tab" id="tab-screen" aria-controls="screen" type="button">Display</button>
-    <button role="tab" id="tab-system" aria-controls="system" type="button">Settings</button>
-  </div>
-  <fieldset id="panels">
-    <section role="tabpanel" id="light" aria-labelledby="tab-light" hidden>
-      <form id="light-form">
-        <div id="modes" class="chips" role="radiogroup" aria-label="Effect"></div>
-        <div class="row">
-          <label>Brightness <input type="range" name="brightness" min="0" max="4"></label>
-          <label>Speed <input type="range" name="speed" min="0" max="4"></label>
-          <label>Direction <select name="direction"><option value="0">1</option><option value="1">2</option><option value="2">3</option><option value="3">4</option></select></label>
-          <label>Color <input type="color" name="color"></label>
-          <label class="check"><input type="checkbox" name="rainbow"> Many colors</label>
-          <label id="slot-field">Color set <select name="colorSlot"></select></label>
-        </div>
-        <div class="actions"><button class="primary">Apply lighting</button></div>
-      </form>
-      <div id="paint">
-        <h2>Per-key colors</h2>
-        <p>Pick a color, then click keys above to paint them.</p>
-        <div class="row">
-          <label>Paint with <input type="color" id="brush" value="#ff7a1a"></label>
-          <button type="button" id="fill">Paint every key</button>
-          <button type="button" id="wipe">Turn every key off</button>
-        </div>
-        <div class="actions"><button type="button" class="primary" id="save-colors">Save and show colors</button></div>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>NCM · Timeless82</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <header>
+      <h1>Noir Timeless82</h1>
+      <p id="device">Connecting…</p>
+    </header>
+    <div id="notice" role="alert" hidden>
+      <p></p>
+      <button id="retry" type="button">Try again</button>
+    </div>
+    <main>
+      <section id="board" aria-label="Keyboard"></section>
+      <div role="tablist" aria-label="Sections">
+        <button role="tab" id="tab-light" aria-controls="light" type="button">Lighting</button>
+        <button role="tab" id="tab-keys" aria-controls="keys" type="button">Keys</button>
+        <button role="tab" id="tab-macros" aria-controls="macros" type="button">Macros</button>
+        <button role="tab" id="tab-screen" aria-controls="screen" type="button">Display</button>
+        <button role="tab" id="tab-system" aria-controls="system" type="button">Settings</button>
       </div>
-    </section>
-    <section role="tabpanel" id="keys" aria-labelledby="tab-keys" hidden>
-      <p id="key-hint">Click a key above to change what it does.</p>
-      <form id="key-form" hidden>
-        <h2 id="key-name"></h2>
-        <div class="row">
-          <label>With <select name="modifier"></select></label>
-          <label>Action <select name="action"></select></label>
-          <label id="trigger-field">Runs
-            <select name="trigger">
-              <option value="normal">Once per press</option>
-              <option value="until-release">Until released</option>
-              <option value="while-pressed">While pressed</option>
-              <option value="release-stop">Stops at once on release</option>
-              <option value="count">A set number of times</option>
-            </select></label>
-          <label id="count-field">Times <input type="number" name="count" min="1" max="255" value="2"></label>
-          <button type="button" id="key-default">Use factory action</button>
-        </div>
-      </form>
-      <p class="quiet">Saving replaces the whole keymap, including changes made in the Windows app. Fn always keeps its factory action.</p>
-      <div class="actions">
-        <button type="button" class="primary" id="save-keys">Save keymap</button>
-        <button type="button" id="reset-keys">Set every key to factory</button>
-      </div>
-    </section>
-    <section role="tabpanel" id="macros" aria-labelledby="tab-macros" hidden>
-      <div class="split">
-        <div><ul id="macro-list"></ul><button type="button" id="add-macro">New macro</button></div>
-        <div id="macro-edit" hidden>
-          <div class="row">
-            <label>Name <input id="macro-name" maxlength="40" autocomplete="off"></label>
-            <button type="button" id="record">Record keys</button>
-            <button type="button" id="delete-macro">Delete macro</button>
-          </div>
-          <table><thead><tr><th>Key</th><th>Event</th><th>Delay (ms)</th><th><span class="sr">Remove</span></th></tr></thead><tbody id="events"></tbody></table>
-        </div>
-      </div>
-      <p class="quiet" id="macro-size"></p>
-      <div class="actions"><button type="button" class="primary" id="save-macros">Save macros</button></div>
-    </section>
-    <section role="tabpanel" id="screen" aria-labelledby="tab-screen" hidden>
-      <form id="show-form">
-        <h2 id="show-title">What the display shows</h2>
-        <p class="quiet">The keyboard starts with the NOIR logo, then shows this. Fn+Ins switches it too.</p>
-        <div id="screens" class="chips" role="radiogroup" aria-labelledby="show-title"></div>
-        <div class="actions"><button class="primary">Switch screen</button></div>
-      </form>
-      <h2>Your pictures</h2>
-      <div class="split">
-        <div>
-          <canvas id="preview" width="128" height="64" role="img" aria-label="Display preview. Draw on it with a pointer."></canvas>
-          <div class="row">
-            <label>Pen <select id="pen"><option value="1">Draw</option><option value="0">Erase</option></select></label>
-            <label>Size <select id="pen-size"><option>1</option><option>2</option><option>3</option></select></label>
-            <button type="button" id="undo">Undo</button>
-          </div>
-          <div class="row">
-            <button type="button" id="frame-prev" aria-label="Previous frame">←</button>
-            <span id="frame-at"></span>
-            <button type="button" id="frame-next" aria-label="Next frame">→</button>
-            <button type="button" id="play">Play</button>
-          </div>
-          <div class="actions">
-            <button type="button" id="frame-copy">Duplicate frame</button>
-            <button type="button" id="frame-clear">Clear frame</button>
-            <button type="button" id="frame-delete">Delete frame</button>
-            <button type="button" id="frame-save">Save frame as PNG</button>
-          </div>
-        </div>
-        <form id="screen-form">
-          <label>Image or GIF <input type="file" name="file" accept="image/*"></label>
-          <label>Size to frame <select name="fit"><option value="fill">Fill the frame, crop the edges</option><option value="stretch">Stretch to the frame</option><option value="whole">Whole picture, with black bars</option></select></label>
-          <div id="area" hidden>
-            <p class="quiet" id="area-help">Drag the frame to choose what the display shows. Scroll, pinch or drag a corner to zoom.</p>
-            <div id="area-box"><img id="area-picture" alt="" draggable="false"><div id="area-frame" role="group" tabindex="0" aria-label="Area shown on the display. Arrow keys move it, plus and minus zoom."><i></i><i></i><i></i><i></i></div></div>
+      <fieldset id="panels">
+        <section role="tabpanel" id="light" aria-labelledby="tab-light" hidden>
+          <form id="light-form">
+            <div id="modes" class="chips" role="radiogroup" aria-label="Effect"></div>
             <div class="row">
-              <label>Zoom <input type="range" id="area-zoom" min="1" step="0.01"></label>
-              <button type="button" id="area-reset">Reset area</button>
+              <label>Brightness <input type="range" name="brightness" min="0" max="4" /></label>
+              <label>Speed <input type="range" name="speed" min="0" max="4" /></label>
+              <label
+                >Direction
+                <select name="direction">
+                  <option value="0">1</option>
+                  <option value="1">2</option>
+                  <option value="2">3</option>
+                  <option value="3">4</option>
+                </select></label
+              >
+              <label>Color <input type="color" name="color" /></label>
+              <label class="check"><input type="checkbox" name="rainbow" /> Many colors</label>
+              <label id="slot-field"
+                >Color set
+                <select name="colorSlot"></select
+              ></label>
+            </div>
+            <div class="actions"><button class="primary">Apply lighting</button></div>
+          </form>
+          <div id="paint">
+            <h2>Per-key colors</h2>
+            <p>Pick a color, then click keys above to paint them.</p>
+            <div class="row">
+              <label>Paint with <input type="color" id="brush" value="#ff7a1a" /></label>
+              <button type="button" id="fill">Paint every key</button>
+              <button type="button" id="wipe">Turn every key off</button>
+            </div>
+            <div class="actions">
+              <button type="button" class="primary" id="save-colors">Save and show colors</button>
             </div>
           </div>
-          <label>Threshold <input type="range" name="threshold" min="1" max="255" value="128"></label>
-          <label class="check"><input type="checkbox" name="dither" checked> Imitate shades with dots (best for color pictures)</label>
-          <label class="check"><input type="checkbox" name="invert"> Invert</label>
-          <label>Time per frame (ms) <input type="number" name="frameMs" min="0" max="65535" value="100"></label>
-          <p class="quiet" id="frames">The display is 128 × 64 pixels, each on or off. Pictures are resized to that. You can also draw on the preview.</p>
-          <div class="actions"><button class="primary" id="upload">Send to display</button></div>
-        </form>
-      </div>
-    </section>
-    <section role="tabpanel" id="system" aria-labelledby="tab-system" hidden>
-      <form id="system-form">
-        <div class="row">
-          <label>Polling rate <select name="pollingHz"><option value="1000">1000 Hz</option><option value="500">500 Hz</option><option value="250">250 Hz</option><option value="125">125 Hz</option></select></label>
-          <label class="check"><input type="checkbox" name="nkro"> N-key rollover</label>
-          <label class="check"><input type="checkbox" name="winLock"> Lock the Windows key</label>
-          <label class="check"><input type="checkbox" name="swapWASD"> Swap WASD and arrows</label>
-        </div>
-        <div class="actions"><button class="primary">Apply settings</button></div>
-      </form>
-      <h2>Display clock</h2>
-      <div class="actions"><button type="button" id="clock">Set to this computer’s time</button></div>
-      <h2>Backup</h2>
-      <p>NCM saves a backup before its first change each time it starts. A backup holds the keyboard’s settings plus the keymap, macros and colors NCM has written.</p>
-      <div class="actions">
-        <button type="button" id="backup">Save a backup</button>
-        <label class="button">Restore a backup<input type="file" id="restore" accept="application/json" class="sr"></label>
-      </div>
-    </section>
-  </fieldset>
-</main>
-<p id="toast" role="status"></p>
-</body>
+        </section>
+        <section role="tabpanel" id="keys" aria-labelledby="tab-keys" hidden>
+          <p id="key-hint">Click a key above to change what it does.</p>
+          <form id="key-form" hidden>
+            <h2 id="key-name"></h2>
+            <div class="row">
+              <label
+                >With
+                <select name="modifier"></select
+              ></label>
+              <label
+                >Action
+                <select name="action"></select
+              ></label>
+              <label id="trigger-field"
+                >Runs
+                <select name="trigger">
+                  <option value="normal">Once per press</option>
+                  <option value="until-release">Until released</option>
+                  <option value="while-pressed">While pressed</option>
+                  <option value="release-stop">Stops at once on release</option>
+                  <option value="count">A set number of times</option>
+                </select></label
+              >
+              <label id="count-field"
+                >Times <input type="number" name="count" min="1" max="255" value="2"
+              /></label>
+              <button type="button" id="key-default">Use factory action</button>
+            </div>
+          </form>
+          <p class="quiet">
+            Saving replaces the whole keymap, including changes made in the Windows app. Fn always keeps its
+            factory action.
+          </p>
+          <div class="actions">
+            <button type="button" class="primary" id="save-keys">Save keymap</button>
+            <button type="button" id="reset-keys">Set every key to factory</button>
+          </div>
+        </section>
+        <section role="tabpanel" id="macros" aria-labelledby="tab-macros" hidden>
+          <div class="split">
+            <div>
+              <ul id="macro-list"></ul>
+              <button type="button" id="add-macro">New macro</button>
+            </div>
+            <p id="macro-empty" class="quiet">
+              No macros yet. A macro is a series of key presses that one key plays back. Press New macro to
+              record one.
+            </p>
+            <div id="macro-edit" hidden>
+              <div class="row">
+                <label>Name <input id="macro-name" maxlength="40" autocomplete="off" /></label>
+                <button type="button" id="record">Record keys</button>
+                <button type="button" id="delete-macro">Delete macro</button>
+              </div>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Key</th>
+                    <th>Event</th>
+                    <th>Delay (ms)</th>
+                    <th><span class="sr">Remove</span></th>
+                  </tr>
+                </thead>
+                <tbody id="events"></tbody>
+              </table>
+            </div>
+          </div>
+          <p class="quiet" id="macro-size"></p>
+          <div class="actions">
+            <button type="button" class="primary" id="save-macros">Save macros</button>
+          </div>
+        </section>
+        <section role="tabpanel" id="screen" aria-labelledby="tab-screen" hidden>
+          <form id="show-form">
+            <h2 id="show-title">What the display shows</h2>
+            <p class="quiet">
+              The keyboard starts with the NOIR logo, then shows this. Fn+Ins switches it too.
+            </p>
+            <div id="screens" class="chips" role="radiogroup" aria-labelledby="show-title"></div>
+            <div class="actions"><button class="primary">Switch screen</button></div>
+          </form>
+          <h2>Your pictures</h2>
+          <div class="split">
+            <div>
+              <canvas
+                id="preview"
+                width="128"
+                height="64"
+                role="img"
+                aria-label="Display preview. Draw on it with a pointer."
+              ></canvas>
+              <div class="row">
+                <label
+                  >Pen
+                  <select id="pen">
+                    <option value="1">Draw</option>
+                    <option value="0">Erase</option>
+                  </select></label
+                >
+                <label
+                  >Size
+                  <select id="pen-size">
+                    <option>1</option>
+                    <option>2</option>
+                    <option>3</option>
+                  </select></label
+                >
+                <button type="button" id="undo">Undo</button>
+              </div>
+              <div class="row">
+                <button type="button" id="frame-prev" aria-label="Previous frame">←</button>
+                <span id="frame-at"></span>
+                <button type="button" id="frame-next" aria-label="Next frame">→</button>
+                <button type="button" id="play">Play</button>
+              </div>
+              <div class="actions">
+                <button type="button" id="frame-copy">Duplicate frame</button>
+                <button type="button" id="frame-clear">Clear frame</button>
+                <button type="button" id="frame-delete">Delete frame</button>
+                <button type="button" id="frame-save">Save frame as PNG</button>
+              </div>
+            </div>
+            <form id="screen-form">
+              <label>Image or GIF <input type="file" name="file" accept="image/*" /></label>
+              <label
+                >Size to frame
+                <select name="fit">
+                  <option value="fill">Fill the frame, crop the edges</option>
+                  <option value="stretch">Stretch to the frame</option>
+                  <option value="whole">Whole picture, with black bars</option>
+                </select></label
+              >
+              <div id="area" hidden>
+                <p class="quiet" id="area-help">
+                  Drag the frame to choose what the display shows. Scroll, pinch or drag a corner to zoom.
+                </p>
+                <div id="area-box">
+                  <img id="area-picture" alt="" draggable="false" />
+                  <div
+                    id="area-frame"
+                    role="group"
+                    tabindex="0"
+                    aria-label="Area shown on the display. Arrow keys move it, plus and minus zoom."
+                  >
+                    <i></i><i></i><i></i><i></i>
+                  </div>
+                </div>
+                <div class="row">
+                  <label>Zoom <input type="range" id="area-zoom" min="1" step="0.01" /></label>
+                  <button type="button" id="area-reset">Reset area</button>
+                </div>
+              </div>
+              <label>Threshold <input type="range" name="threshold" min="1" max="255" value="128" /></label>
+              <label class="check"
+                ><input type="checkbox" name="dither" checked /> Imitate shades with dots (best for color
+                pictures)</label
+              >
+              <label class="check"><input type="checkbox" name="invert" /> Invert</label>
+              <label
+                >Time per frame (ms) <input type="number" name="frameMs" min="0" max="65535" value="100"
+              /></label>
+              <p class="quiet" id="frames">
+                The display is 128 × 64 pixels, each on or off. Pictures are resized to that. You can also
+                draw on the preview.
+              </p>
+              <div class="actions"><button class="primary" id="upload">Send to display</button></div>
+            </form>
+          </div>
+        </section>
+        <section role="tabpanel" id="system" aria-labelledby="tab-system" hidden>
+          <form id="system-form">
+            <div class="row">
+              <label
+                >Polling rate
+                <select name="pollingHz">
+                  <option value="1000">1000 Hz</option>
+                  <option value="500">500 Hz</option>
+                  <option value="250">250 Hz</option>
+                  <option value="125">125 Hz</option>
+                </select></label
+              >
+              <label class="check"><input type="checkbox" name="nkro" /> N-key rollover</label>
+              <label class="check"><input type="checkbox" name="winLock" /> Lock the Windows key</label>
+              <label class="check"><input type="checkbox" name="swapWASD" /> Swap WASD and arrows</label>
+            </div>
+            <div class="actions"><button class="primary">Apply settings</button></div>
+          </form>
+          <h2>Display clock</h2>
+          <div class="actions"><button type="button" id="clock">Set to this computer’s time</button></div>
+          <h2>Backup</h2>
+          <p>
+            NCM saves a backup before its first change each time it starts. A backup holds the keyboard’s
+            settings plus the keymap, macros and colors NCM has written.
+          </p>
+          <div class="actions">
+            <button type="button" id="backup">Save a backup</button>
+            <label class="button"
+              >Restore a backup<input type="file" id="restore" accept="application/json" class="sr"
+            /></label>
+          </div>
+        </section>
+      </fieldset>
+    </main>
+    <p id="toast" role="status"></p>
+  </body>
 </html>

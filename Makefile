@@ -1,6 +1,6 @@
 PREFIX ?= $(HOME)/.local
 
-.PHONY: build install uninstall macos test
+.PHONY: build install uninstall macos lint test
 
 build:
 	CGO_ENABLED=0 go build -trimpath -o dist/ncm .
@@ -21,6 +21,13 @@ macos:
 	rm -f dist/NCM-macos.zip
 	go tool mygo build -platform darwin/universal -skip-dmg
 	cd dist/darwin-universal && zip -qry ../NCM-macos.zip NCM.app
+
+# Needs golangci-lint 2 from https://golangci-lint.run, and Node.js for the page.
+lint:
+	golangci-lint fmt --diff ./...
+	golangci-lint run ./...
+	GOOS=darwin CGO_ENABLED=0 golangci-lint run ./...
+	npx --yes prettier@3 --check internal/app/web
 
 test:
 	go vet ./...

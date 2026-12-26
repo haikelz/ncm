@@ -2,6 +2,7 @@ package hid
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -53,57 +54,68 @@ var (
 	reportCallback uintptr
 )
 
-// load binds the system libraries once. A missing one means a macOS that NCM cannot run on.
 var load = sync.OnceValue(func() error {
-	cf, err := purego.Dlopen("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation", purego.RTLD_NOW|purego.RTLD_GLOBAL)
+	coreFoundation, err := purego.Dlopen(
+		"/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation",
+		purego.RTLD_NOW|purego.RTLD_GLOBAL,
+	)
 	if err != nil {
-		return err
+		return fmt.Errorf("load CoreFoundation: %w", err)
 	}
-	io, err := purego.Dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", purego.RTLD_NOW|purego.RTLD_GLOBAL)
+
+	iokit, err := purego.Dlopen(
+		"/System/Library/Frameworks/IOKit.framework/IOKit",
+		purego.RTLD_NOW|purego.RTLD_GLOBAL,
+	)
 	if err != nil {
-		return err
+		return fmt.Errorf("load IOKit: %w", err)
 	}
+
 	for _, f := range []struct {
 		lib  uintptr
 		fn   any
 		name string
 	}{
-		{cf, &cfRelease, "CFRelease"},
-		{cf, &cfRetain, "CFRetain"},
-		{cf, &cfStringCreate, "CFStringCreateWithCString"},
-		{cf, &cfStringGet, "CFStringGetCString"},
-		{cf, &cfNumberGet, "CFNumberGetValue"},
-		{cf, &cfSetCount, "CFSetGetCount"},
-		{cf, &cfSetValues, "CFSetGetValues"},
-		{cf, &cfRunLoopCurrent, "CFRunLoopGetCurrent"},
-		{cf, &cfRunLoopRun, "CFRunLoopRunInMode"},
-		{io, &hidManagerCreate, "IOHIDManagerCreate"},
-		{io, &hidManagerSetMatching, "IOHIDManagerSetDeviceMatching"},
-		{io, &hidManagerDevices, "IOHIDManagerCopyDevices"},
-		{io, &hidDeviceProperty, "IOHIDDeviceGetProperty"},
-		{io, &hidDeviceConforms, "IOHIDDeviceConformsTo"},
-		{io, &hidDeviceOpen, "IOHIDDeviceOpen"},
-		{io, &hidDeviceClose, "IOHIDDeviceClose"},
-		{io, &hidDeviceSetReport, "IOHIDDeviceSetReport"},
-		{io, &hidDeviceOnReport, "IOHIDDeviceRegisterInputReportCallback"},
-		{io, &hidDeviceSchedule, "IOHIDDeviceScheduleWithRunLoop"},
-		{io, &hidDeviceUnschedule, "IOHIDDeviceUnscheduleFromRunLoop"},
-		{io, &hidRequestAccess, "IOHIDRequestAccess"},
+		{lib: coreFoundation, fn: &cfRelease, name: "CFRelease"},
+		{lib: coreFoundation, fn: &cfRetain, name: "CFRetain"},
+		{lib: coreFoundation, fn: &cfStringCreate, name: "CFStringCreateWithCString"},
+		{lib: coreFoundation, fn: &cfStringGet, name: "CFStringGetCString"},
+		{lib: coreFoundation, fn: &cfNumberGet, name: "CFNumberGetValue"},
+		{lib: coreFoundation, fn: &cfSetCount, name: "CFSetGetCount"},
+		{lib: coreFoundation, fn: &cfSetValues, name: "CFSetGetValues"},
+		{lib: coreFoundation, fn: &cfRunLoopCurrent, name: "CFRunLoopGetCurrent"},
+		{lib: coreFoundation, fn: &cfRunLoopRun, name: "CFRunLoopRunInMode"},
+		{lib: iokit, fn: &hidManagerCreate, name: "IOHIDManagerCreate"},
+		{lib: iokit, fn: &hidManagerSetMatching, name: "IOHIDManagerSetDeviceMatching"},
+		{lib: iokit, fn: &hidManagerDevices, name: "IOHIDManagerCopyDevices"},
+		{lib: iokit, fn: &hidDeviceProperty, name: "IOHIDDeviceGetProperty"},
+		{lib: iokit, fn: &hidDeviceConforms, name: "IOHIDDeviceConformsTo"},
+		{lib: iokit, fn: &hidDeviceOpen, name: "IOHIDDeviceOpen"},
+		{lib: iokit, fn: &hidDeviceClose, name: "IOHIDDeviceClose"},
+		{lib: iokit, fn: &hidDeviceSetReport, name: "IOHIDDeviceSetReport"},
+		{lib: iokit, fn: &hidDeviceOnReport, name: "IOHIDDeviceRegisterInputReportCallback"},
+		{lib: iokit, fn: &hidDeviceSchedule, name: "IOHIDDeviceScheduleWithRunLoop"},
+		{lib: iokit, fn: &hidDeviceUnschedule, name: "IOHIDDeviceUnscheduleFromRunLoop"},
+		{lib: iokit, fn: &hidRequestAccess, name: "IOHIDRequestAccess"},
 	} {
 		sym, err := purego.Dlsym(f.lib, f.name)
 		if err != nil {
-			return err
+			return fmt.Errorf("load %s: %w", f.name, err)
 		}
+
 		purego.RegisterFunc(f.fn, sym)
 	}
+
 	runLoopMode = cfStringCreate(0, "kCFRunLoopDefaultMode", utf8Encoding)
 	reportCallback = purego.NewCallback(onReport)
+
 	return nil
 })
 
 func property(device uintptr, name string) uintptr {
 	key := cfStringCreate(0, name, utf8Encoding)
 	defer cfRelease(key)
+
 	return hidDeviceProperty(device, key)
 }
 
@@ -112,6 +124,7 @@ func number(device uintptr, name string) int32 {
 	if ref := property(device, name); ref != 0 {
 		cfNumberGet(ref, cfNumberInt32, &n)
 	}
+
 	return n
 }
 
@@ -120,27 +133,34 @@ func findDevice() (uintptr, error) {
 	if err := load(); err != nil {
 		return 0, err
 	}
+
 	manager := hidManagerCreate(0, 0)
 	if manager == 0 {
 		return 0, errors.New("macOS did not give access to its list of keyboards")
 	}
 	defer cfRelease(manager)
+
 	hidManagerSetMatching(manager, 0)
 	set := hidManagerDevices(manager)
 	if set == 0 {
 		return 0, ErrNotFound
 	}
 	defer cfRelease(set)
+
 	devices := make([]uintptr, cfSetCount(set))
 	if len(devices) == 0 {
 		return 0, ErrNotFound
 	}
 	cfSetValues(set, &devices[0])
+
 	for _, d := range devices {
-		if number(d, "VendorID") == vendorID && number(d, "ProductID") == productID && hidDeviceConforms(d, configPage, configUsage) {
+		if number(d, "VendorID") == vendorID &&
+			number(d, "ProductID") == productID &&
+			hidDeviceConforms(d, configPage, configUsage) {
 			return cfRetain(d), nil
 		}
 	}
+
 	return 0, ErrNotFound
 }
 
@@ -151,11 +171,17 @@ func Find() (Info, error) {
 		return Info{}, err
 	}
 	defer cfRelease(d)
-	info := Info{Path: "IOHIDDevice", Version: uint16(number(d, "VersionNumber"))}
+
+	info := Info{
+		Path:    "IOHIDDevice",
+		Version: uint16(number(d, "VersionNumber")),
+	}
+
 	name := make([]byte, 256)
 	if ref := property(d, "Product"); ref != 0 && cfStringGet(ref, &name[0], len(name), utf8Encoding) {
 		info.Name = string(bytes.TrimSpace(name[:bytes.IndexByte(name, 0)]))
 	}
+
 	return info, nil
 }
 
@@ -177,37 +203,53 @@ var (
 )
 
 // Open opens the interface that Find found. macOS has no device path to open, so it looks again.
-func Open(string) (*Conn, error) {
+func Open(ctx context.Context, _ string) (*Conn, error) {
 	device, err := findDevice()
 	if err != nil {
 		return nil, err
 	}
+
 	f, err := os.OpenFile(filepath.Join(os.TempDir(), "ncm.lock"), os.O_RDWR|os.O_CREATE, 0o600)
 	if err != nil {
 		cfRelease(device)
-		return nil, err
+		return nil, fmt.Errorf("open lock file: %w", err)
 	}
-	if err := lock(f); err != nil {
+	if err := lock(ctx, f); err != nil {
 		cfRelease(device)
-		return nil, errors.Join(err, f.Close())
+		return nil, errors.Join(fmt.Errorf("lock keyboard: %w", err), f.Close())
 	}
-	// The keyboard keeps typing, because NCM does not ask for exclusive access.
+
+	// Option 0 asks for no exclusive access, so the keyboard keeps typing.
 	if code := hidDeviceOpen(device, 0); code != 0 {
 		cfRelease(device)
-		f.Close()
 		if code == errNoPermitted {
 			hidRequestAccess(listenEvents)
-			return nil, errors.New("macOS blocks NCM from the keyboard; allow NCM under System Settings, Privacy & Security, Input Monitoring, then quit and reopen NCM")
+			return nil, errors.Join(fmt.Errorf(
+				"%w; allow NCM under System Settings, Privacy & Security, Input Monitoring, then quit and reopen NCM",
+				ErrMacBlocked,
+			), f.Close())
 		}
-		return nil, fmt.Errorf("macOS could not open the keyboard: error %#x", code)
+
+		return nil, errors.Join(fmt.Errorf("open keyboard: macOS error %#x", code), f.Close())
 	}
-	c := &Conn{device: device, lock: f, buf: make([]byte, 256), replies: make(chan []byte, 16), done: make(chan struct{}), stopped: make(chan struct{})}
+
+	c := &Conn{
+		device:  device,
+		lock:    f,
+		buf:     make([]byte, 256),
+		replies: make(chan []byte, 16),
+		done:    make(chan struct{}),
+		stopped: make(chan struct{}),
+	}
+
 	currentMu.Lock()
 	current = c
 	currentMu.Unlock()
+
 	ready := make(chan struct{})
 	go c.run(ready)
 	<-ready
+
 	return c, nil
 }
 
@@ -216,11 +258,13 @@ func (c *Conn) run(ready chan struct{}) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	defer close(c.stopped)
+
 	loop := cfRunLoopCurrent()
 	hidDeviceOnReport(c.device, &c.buf[0], len(c.buf), reportCallback, 0)
 	hidDeviceSchedule(c.device, loop, runLoopMode)
 	defer hidDeviceUnschedule(c.device, loop, runLoopMode)
 	close(ready)
+
 	for {
 		select {
 		case <-c.done:
@@ -233,16 +277,26 @@ func (c *Conn) run(ready chan struct{}) {
 
 // onReport keeps only configuration replies. This interface also carries typed keys, so
 // every other report is dropped here and never leaves this function.
-func onReport(_ uintptr, result uint32, _ uintptr, _, id uint32, report unsafe.Pointer, n int) {
+func onReport(
+	_ uintptr,
+	result uint32,
+	_ uintptr,
+	_ uint32,
+	id uint32,
+	report unsafe.Pointer,
+	n int,
+) {
 	if result != 0 || id != configID || n != reportLen {
 		return
 	}
+
 	currentMu.Lock()
 	c := current
 	currentMu.Unlock()
 	if c == nil {
 		return
 	}
+
 	select {
 	case c.replies <- bytes.Clone(unsafe.Slice((*byte)(report), n)):
 	default: // a full queue means nobody is waiting for these replies
@@ -251,18 +305,22 @@ func onReport(_ uintptr, result uint32, _ uintptr, _, id uint32, report unsafe.P
 
 func (c *Conn) Write(p []byte) error {
 	if code := hidDeviceSetReport(c.device, outputReport, configID, &p[0], len(p)); code != 0 {
-		return fmt.Errorf("macOS could not send to the keyboard: error %#x", code)
+		return fmt.Errorf("send to keyboard: macOS error %#x", code)
 	}
+
 	return nil
 }
 
 func (c *Conn) Close() error {
 	close(c.done)
 	<-c.stopped
+
 	currentMu.Lock()
 	current = nil
 	currentMu.Unlock()
+
 	hidDeviceClose(c.device, 0)
 	cfRelease(c.device)
+
 	return c.lock.Close()
 }

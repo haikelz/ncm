@@ -2,12 +2,14 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"net"
-	"net/http"
 	"os"
+	"os/signal"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -31,70 +33,71 @@ Usage:
 `
 
 func main() {
-	if err := run(os.Args[1:]); err != nil && !errors.Is(err, flag.ErrHelp) {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+
+	// The first Ctrl+C lets a change to the keyboard finish. The second one ends NCM at once.
+	context.AfterFunc(ctx, stop)
+
+	if err := run(ctx, os.Args[1:]); err != nil && !errors.Is(err, flag.ErrHelp) {
 		fmt.Fprintln(os.Stderr, "ncm:", err)
 		os.Exit(1)
 	}
 }
 
-func run(args []string) error {
+func run(ctx context.Context, args []string) error {
 	if len(args) == 0 {
 		fmt.Print(usage)
 		return nil
 	}
-	cmd, args := args[0], args[1:]
-	fl := flag.NewFlagSet("ncm "+cmd, flag.ContinueOnError)
+
 	a, err := app.Default(false)
 	if err != nil {
 		return err
 	}
+
+	cmd, args := args[0], args[1:]
+	fl := flag.NewFlagSet("ncm "+cmd, flag.ContinueOnError)
+
 	switch cmd {
 	case "serve":
-		return serve(a, fl, args)
+		return serve(ctx, a, fl, args)
 	case "probe":
-		return probe(a)
-	case "light", "set":
-		return settings(a, cmd, fl, args)
+		return probe(ctx, a)
+	case "light":
+		return light(ctx, a, fl, args)
+	case "set":
+		return set(ctx, a, fl, args)
 	case "keys":
-		return keys(a, args)
+		return keys(ctx, a, args)
 	case "screen":
-		return screen(a, fl, args)
+		return screen(ctx, a, fl, args)
 	case "clock":
-		return a.SyncClock()
+		return a.SyncClock(ctx)
 	case "backup":
-		path, err := a.Backup()
-		if err == nil {
-			fmt.Println(path)
-		}
-		return err
+		return backup(ctx, a)
 	case "restore":
-		if len(args) != 1 {
-			return errors.New("usage: ncm restore FILE")
-		}
-		b, err := os.ReadFile(args[0])
-		if err != nil {
-			return err
-		}
-		return a.Restore(b)
+		return restore(ctx, a, args)
 	case "help", "-h", "--help":
 		fmt.Print(usage)
 		return nil
 	}
+
 	return fmt.Errorf("unknown command %q; run ncm help", cmd)
 }
 
-func serve(a *app.App, fl *flag.FlagSet, args []string) error {
+func serve(
+	ctx context.Context,
+	a *app.App,
+	fl *flag.FlagSet,
+	args []string,
+) error {
 	addr := fl.String("addr", "127.0.0.1:8282", "loopback address to listen on")
 	sim := fl.Bool("sim", false, "use a simulated keyboard")
 	if err := fl.Parse(args); err != nil {
 		return err
 	}
-	if *sim {
-		var err error
-		if a, err = app.Default(true); err != nil {
-			return err
-		}
-	}
+
 	host, _, err := net.SplitHostPort(*addr)
 	if err != nil {
 		return err
@@ -102,148 +105,271 @@ func serve(a *app.App, fl *flag.FlagSet, args []string) error {
 	if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
 		return fmt.Errorf("%s is not a loopback address; NCM has no login, so it only listens on this computer", host)
 	}
+
+	if *sim {
+		a, err = app.Default(true)
+		if err != nil {
+			return err
+		}
+	}
+
 	l, err := net.Listen("tcp", *addr)
 	if err != nil {
 		return err
 	}
 	fmt.Printf("NCM is running at http://%s\n", l.Addr())
-	return http.Serve(l, a.Handler())
+
+	return a.Serve(ctx, l)
 }
 
-func probe(a *app.App) error {
-	s, err := a.Status()
+func probe(ctx context.Context, a *app.App) error {
+	s, err := a.Status(ctx)
 	if s.Raw.Info != nil {
 		fmt.Printf("device   %s, firmware %s, %s\nprofile  %d\n", s.Name, s.Version, s.Path, s.Profile)
-		fmt.Printf("info     % x\nconfig   % x\nfactory  % x\nleds     % x\n", s.Raw.Info, s.Raw.Config, s.Raw.Factory, s.Raw.LEDs)
+		fmt.Printf(
+			"info     % x\nconfig   % x\nfactory  % x\nleds     % x\n",
+			s.Raw.Info,
+			s.Raw.Config,
+			s.Raw.Factory,
+			s.Raw.LEDs,
+		)
 	}
 	if err != nil {
 		return err
 	}
+
 	fmt.Printf("settings %+v\n", s.Settings)
 	if s.WriteBlocked != "" {
 		fmt.Println("writes are blocked:", s.WriteBlocked)
 	}
-	if b, err := a.Battery(); err != nil {
+
+	b, err := a.Battery(ctx)
+	if err != nil {
 		fmt.Println("battery ", err)
-	} else {
-		fmt.Printf("battery  %d%%, charging %t\n", b.Percent, b.Charging)
+		return nil
 	}
+	fmt.Printf("battery  %d%%, charging %t\n", b.Percent, b.Charging)
+
 	return nil
 }
 
-func settings(a *app.App, cmd string, fl *flag.FlagSet, args []string) error {
-	var changes []func(*noir.Settings) error
-	on := func(name, help string, set func(*noir.Settings, string) error) {
-		fl.Func(name, help, func(v string) error {
-			changes = append(changes, func(s *noir.Settings) error { return set(s, v) })
-			return nil
-		})
-	}
-	level := func(name, help string, field func(*noir.Settings) *uint8) {
-		on(name, help, func(s *noir.Settings, v string) error {
-			n, err := strconv.ParseUint(v, 10, 8)
-			*field(s) = uint8(n)
-			return err
-		})
-	}
-	named := func(name, help string, list []noir.Mode, field func(*noir.Settings) *uint8) {
-		on(name, help, func(s *noir.Settings, v string) error {
-			for _, m := range list {
-				if strings.EqualFold(m.Name, v) {
-					*field(s) = m.ID
-					return nil
-				}
-			}
-			return fmt.Errorf("unknown %s %q", name, v)
-		})
-	}
-	flagBool := func(name, help string, field func(*noir.Settings) *bool) {
-		fl.BoolFunc(name, help, func(v string) error {
-			b, err := strconv.ParseBool(v)
-			changes = append(changes, func(s *noir.Settings) error { *field(s) = b; return nil })
-			return err
-		})
-	}
-	if cmd == "light" {
-		named("mode", "effect name", noir.Modes, func(s *noir.Settings) *uint8 { return &s.Mode })
-		on("color", "#rrggbb", func(s *noir.Settings, v string) (err error) {
-			s.Color, err = noir.ParseRGB(v)
-			return err
-		})
-		level("brightness", "0 to 4", func(s *noir.Settings) *uint8 { return &s.Brightness })
-		level("speed", "0 (slow) to 4 (fast)", func(s *noir.Settings) *uint8 { return &s.Speed })
-		level("direction", "0 to 3", func(s *noir.Settings) *uint8 { return &s.Direction })
-		level("slot", "per-key color set, 0 to 4", func(s *noir.Settings) *uint8 { return &s.ColorSlot })
-		flagBool("rainbow", "use many colors", func(s *noir.Settings) *bool { return &s.Rainbow })
-	} else {
-		on("polling", "125, 250, 500 or 1000 Hz", func(s *noir.Settings, v string) (err error) {
-			s.PollingHz, err = strconv.Atoi(v)
-			return err
-		})
-		named("screen", "what the display shows: Status, Rocket, Timeless82, Turntable or Pictures", noir.Screens, func(s *noir.Settings) *uint8 { return &s.Screen })
-		flagBool("nkro", "report every pressed key", func(s *noir.Settings) *bool { return &s.NKRO })
-		flagBool("winlock", "disable the Windows key", func(s *noir.Settings) *bool { return &s.WinLock })
-		flagBool("swap-wasd", "swap WASD with the arrow keys", func(s *noir.Settings) *bool { return &s.SwapWASD })
-	}
-	if err := fl.Parse(args); err != nil {
+func light(
+	ctx context.Context,
+	a *app.App,
+	fl *flag.FlagSet,
+	args []string,
+) error {
+	f := settingFlags{fl: fl}
+	f.choice("mode", "effect name", noir.Modes, func(s *noir.Settings) *uint8 { return &s.Mode })
+	f.value("color", "#rrggbb", func(s *noir.Settings, v string) error {
+		return s.Color.UnmarshalText([]byte(v))
+	})
+	f.level("brightness", "0 to 4", func(s *noir.Settings) *uint8 { return &s.Brightness })
+	f.level("speed", "0 (slow) to 4 (fast)", func(s *noir.Settings) *uint8 { return &s.Speed })
+	f.level("direction", "0 to 3", func(s *noir.Settings) *uint8 { return &s.Direction })
+	f.level("slot", "per-key color set, 0 to 4", func(s *noir.Settings) *uint8 { return &s.ColorSlot })
+	f.toggle("rainbow", "use many colors", func(s *noir.Settings) *bool { return &s.Rainbow })
+
+	return f.apply(ctx, a, args)
+}
+
+func set(
+	ctx context.Context,
+	a *app.App,
+	fl *flag.FlagSet,
+	args []string,
+) error {
+	f := settingFlags{fl: fl}
+	f.value("polling", "125, 250, 500 or 1000 Hz", func(s *noir.Settings, v string) error {
+		hz, err := strconv.Atoi(v)
+		s.PollingHz = hz
+
 		return err
-	}
-	if len(changes) == 0 || fl.NArg() > 0 {
-		return fmt.Errorf("nothing to change; run ncm %s -h", cmd)
-	}
-	return a.UpdateSettings(func(s *noir.Settings) error {
-		for _, change := range changes {
-			if err := change(s); err != nil {
-				return err
-			}
-		}
+	})
+	f.choice(
+		"screen",
+		"what the display shows: Status, Rocket, Timeless82, Turntable or Pictures",
+		noir.Screens,
+		func(s *noir.Settings) *uint8 { return &s.Screen },
+	)
+	f.toggle("nkro", "report every pressed key", func(s *noir.Settings) *bool { return &s.NKRO })
+	f.toggle("winlock", "disable the Windows key", func(s *noir.Settings) *bool { return &s.WinLock })
+	f.toggle("swap-wasd", "swap WASD with the arrow keys", func(s *noir.Settings) *bool { return &s.SwapWASD })
+
+	return f.apply(ctx, a, args)
+}
+
+// settingFlags collects changes from flags, so that settings without a flag keep their value.
+type settingFlags struct {
+	fl      *flag.FlagSet
+	changes []func(*noir.Settings) error
+}
+
+func (f *settingFlags) value(
+	name string,
+	help string,
+	set func(*noir.Settings, string) error,
+) {
+	f.fl.Func(name, help, func(v string) error {
+		f.changes = append(f.changes, func(s *noir.Settings) error { return set(s, v) })
 		return nil
 	})
 }
 
-func keys(a *app.App, args []string) error {
-	m := map[int]string{}
+func (f *settingFlags) level(
+	name string,
+	help string,
+	field func(*noir.Settings) *uint8,
+) {
+	f.value(name, help, func(s *noir.Settings, v string) error {
+		n, err := strconv.ParseUint(v, 10, 8)
+		if err != nil {
+			return fmt.Errorf("parse %s: %w", name, err)
+		}
+
+		*field(s) = uint8(n)
+
+		return nil
+	})
+}
+
+func (f *settingFlags) choice(
+	name string,
+	help string,
+	list []noir.Mode,
+	field func(*noir.Settings) *uint8,
+) {
+	f.value(name, help, func(s *noir.Settings, v string) error {
+		for _, m := range list {
+			if strings.EqualFold(m.Name, v) {
+				*field(s) = m.ID
+				return nil
+			}
+		}
+
+		return fmt.Errorf("unknown %s %q", name, v)
+	})
+}
+
+func (f *settingFlags) toggle(
+	name string,
+	help string,
+	field func(*noir.Settings) *bool,
+) {
+	f.fl.BoolFunc(name, help, func(v string) error {
+		on, err := strconv.ParseBool(v)
+		if err != nil {
+			return err
+		}
+
+		f.changes = append(f.changes, func(s *noir.Settings) error {
+			*field(s) = on
+			return nil
+		})
+
+		return nil
+	})
+}
+
+func (f *settingFlags) apply(ctx context.Context, a *app.App, args []string) error {
+	if err := f.fl.Parse(args); err != nil {
+		return err
+	}
+	if len(f.changes) == 0 || f.fl.NArg() > 0 {
+		return fmt.Errorf("nothing to change; run %s -h", f.fl.Name())
+	}
+
+	return a.UpdateSettings(ctx, func(s *noir.Settings) error {
+		for _, change := range f.changes {
+			if err := change(s); err != nil {
+				return err
+			}
+		}
+
+		return nil
+	})
+}
+
+func keys(ctx context.Context, a *app.App, args []string) error {
+	keymap := map[int]string{}
 	for _, arg := range args {
 		from, to, ok := strings.Cut(arg, "=")
 		if !ok {
 			return fmt.Errorf("%q is not in the form Key=Action", arg)
 		}
-		found := false
-		for _, k := range noir.Keys {
-			if strings.EqualFold(k.Default, from) {
-				m[k.ID], found = to, true
-			}
-		}
-		if !found {
+
+		i := slices.IndexFunc(noir.Keys, func(k noir.Key) bool {
+			return strings.EqualFold(k.Default, from)
+		})
+		if i < 0 {
 			return fmt.Errorf("no key named %q", from)
 		}
+
+		keymap[noir.Keys[i].ID] = to
 	}
-	return a.SetKeymap(m)
+
+	return a.SetKeymap(ctx, keymap)
 }
 
-func screen(a *app.App, fl *flag.FlagSet, args []string) error {
-	var o noir.ScreenOptions
-	fl.StringVar((*string)(&o.Fit), "fit", string(noir.FitFill), "fill crops the picture to the display, stretch distorts it, whole adds black bars")
-	fl.BoolVar(&o.Invert, "invert", false, "swap lit and dark pixels")
-	fl.BoolVar(&o.Dither, "dither", true, "imitate shades with dots, best for color pictures")
-	fl.IntVar(&o.Threshold, "threshold", 128, "brightness from which a pixel is lit")
-	ms := fl.Int("frame-ms", 0, "time per frame; 0 uses the GIF's own")
+func screen(
+	ctx context.Context,
+	a *app.App,
+	fl *flag.FlagSet,
+	args []string,
+) error {
+	fit := fl.String("fit", string(noir.FitFill), "fill crops the picture to the display, stretch distorts it, whole adds black bars")
+	invert := fl.Bool("invert", false, "swap lit and dark pixels")
+	dither := fl.Bool("dither", true, "imitate shades with dots, best for color pictures")
+	threshold := fl.Int("threshold", 128, "brightness from which a pixel is lit")
+	frameMS := fl.Int("frame-ms", 0, "time per frame; 0 uses the GIF's own")
 	if err := fl.Parse(args); err != nil {
 		return err
 	}
 	if fl.NArg() != 1 {
 		return errors.New("usage: ncm screen [flags] FILE")
 	}
-	b, err := os.ReadFile(fl.Arg(0))
+
+	picture, err := os.ReadFile(fl.Arg(0))
 	if err != nil {
 		return err
 	}
-	frames, own, err := noir.DecodeScreen(b, o)
+
+	frames, ownMS, err := noir.DecodeScreen(picture, noir.ScreenOptions{
+		Fit:       noir.Fit(*fit),
+		Threshold: *threshold,
+		Invert:    *invert,
+		Dither:    *dither,
+	})
 	if err != nil {
 		return err
 	}
-	if *ms == 0 {
-		*ms = max(own, 100)
+
+	if *frameMS == 0 {
+		*frameMS = max(ownMS, 100)
 	}
-	return a.SetScreen(frames, *ms)
+
+	return a.SetScreen(ctx, frames, *frameMS)
+}
+
+func backup(ctx context.Context, a *app.App) error {
+	path, err := a.Backup(ctx)
+	if err != nil {
+		return err
+	}
+	fmt.Println(path)
+
+	return nil
+}
+
+func restore(ctx context.Context, a *app.App, args []string) error {
+	if len(args) != 1 {
+		return errors.New("usage: ncm restore FILE")
+	}
+
+	saved, err := os.ReadFile(args[0])
+	if err != nil {
+		return err
+	}
+
+	return a.Restore(ctx, saved)
 }

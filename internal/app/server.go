@@ -1,12 +1,14 @@
 package app
 
 import (
+	"context"
 	"embed"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -17,136 +19,316 @@ import (
 	"ncm/internal/noir"
 )
 
+const (
+	maxBody    = 64 << 20
+	headerWait = 10 * time.Second
+	finishWait = 30 * time.Second
+)
+
 //go:embed web
 var webFiles embed.FS
 
-const maxBody = 64 << 20
+var errInvalidRequest = noir.Refuse("the request is not valid; reload the page and try again")
+
+// Serve answers on l until ctx ends, then lets a change that is on its way to the keyboard
+// finish.
+func (a *App) Serve(ctx context.Context, l net.Listener) error {
+	handler, err := a.Handler()
+	if err != nil {
+		return err
+	}
+
+	srv := &http.Server{
+		Handler:           handler,
+		ReadHeaderTimeout: headerWait,
+	}
+
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	finished := make(chan error, 1)
+	go func() {
+		<-ctx.Done()
+
+		finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), finishWait)
+		defer cancel()
+
+		finished <- srv.Shutdown(finish)
+	}()
+
+	if err := srv.Serve(l); !errors.Is(err, http.ErrServerClosed) {
+		return fmt.Errorf("serve the page: %w", err)
+	}
+
+	return <-finished
+}
 
 // Handler serves the web UI and its API. It is meant for a loopback address only.
-func (a *App) Handler() http.Handler {
+func (a *App) Handler() (http.Handler, error) {
 	web, err := fs.Sub(webFiles, "web")
 	if err != nil {
-		panic(err) // the directory is embedded, so this cannot fail at run time
+		return nil, fmt.Errorf("open the page's files: %w", err)
 	}
+
 	mux := http.NewServeMux()
 	mux.Handle("GET /", http.FileServerFS(web))
-	api := func(pattern string, fn func(*http.Request) (any, error)) {
-		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
-			r.Body = http.MaxBytesReader(w, r.Body, maxBody)
-			v, err := fn(r)
-			w.Header().Set("Content-Type", "application/json")
-			w.Header().Set("Cache-Control", "no-store")
-			if err != nil {
-				w.WriteHeader(http.StatusBadRequest)
-				v = map[string]string{"error": err.Error()}
-			}
-			json.NewEncoder(w).Encode(v)
-		})
-	}
-	api("GET /api/catalog", func(*http.Request) (any, error) {
-		return map[string]any{"modes": noir.Modes, "screens": noir.Screens, "keys": noir.Keys, "actions": noir.ActionGroups(),
-			"customMode": noir.ModeCustom, "colorSlots": noir.ColorSlots, "maxFrames": noir.MaxFrames, "maxZoom": noir.MaxZoom}, nil
-	})
-	api("GET /api/status", func(*http.Request) (any, error) { return a.Status() })
-	api("GET /api/state", func(*http.Request) (any, error) { return a.State() })
-	api("GET /api/battery", func(*http.Request) (any, error) { return a.Battery() })
-	api("PUT /api/settings", func(r *http.Request) (any, error) {
-		return nil, a.UpdateSettings(func(s *noir.Settings) error { return decode(r, s) })
-	})
-	api("PUT /api/keymap", func(r *http.Request) (any, error) {
-		m := map[int]string{}
-		if err := decode(r, &m); err != nil {
-			return nil, err
-		}
-		return nil, a.SetKeymap(m)
-	})
-	api("PUT /api/macros", func(r *http.Request) (any, error) {
-		var v struct {
-			Macros []noir.Macro
-			Keymap map[int]string
-		}
-		if err := decode(r, &v); err != nil {
-			return nil, err
-		}
-		return nil, a.SetMacros(v.Macros, v.Keymap)
-	})
-	api("PUT /api/colors/{slot}", func(r *http.Request) (any, error) {
-		slot, err := strconv.Atoi(r.PathValue("slot"))
-		if err != nil {
-			return nil, err
-		}
-		m := map[int]noir.RGB{}
-		if err := decode(r, &m); err != nil {
-			return nil, err
-		}
-		return nil, a.SetColors(slot, m)
-	})
-	api("PUT /api/clock", func(*http.Request) (any, error) { return nil, a.SyncClock() })
-	api("POST /api/screen/preview", func(r *http.Request) (any, error) {
-		frames, ms, err := decodeScreen(r)
-		if err != nil {
-			return nil, err
-		}
-		out := make([][]byte, len(frames))
-		for i := range frames {
-			out[i] = frames[i][:]
-		}
-		return map[string]any{"frames": out, "frameMs": ms}, nil
-	})
-	api("PUT /api/screen", func(r *http.Request) (any, error) {
-		var v struct {
-			Frames  [][]byte
-			FrameMS int
-		}
-		if err := decode(r, &v); err != nil {
-			return nil, err
-		}
-		frames := make([]noir.Frame, len(v.Frames))
-		for i, f := range v.Frames {
-			if len(f) != len(frames[i]) {
-				return nil, fmt.Errorf("frame %d has %d bytes instead of %d", i+1, len(f), len(frames[i]))
-			}
-			frames[i] = noir.Frame(f)
-		}
-		return nil, a.SetScreen(frames, v.FrameMS)
-	})
-	api("POST /api/screen/save", func(r *http.Request) (any, error) {
-		b, err := io.ReadAll(r.Body)
-		if err != nil {
-			return nil, err
-		}
-		path, err := savePicture(b)
-		return map[string]string{"path": path}, err
-	})
-	api("POST /api/backup", func(*http.Request) (any, error) {
-		path, err := a.Backup()
-		return map[string]string{"path": path, "name": filepath.Base(path)}, err
-	})
-	api("PUT /api/restore", func(r *http.Request) (any, error) {
-		b, err := io.ReadAll(r.Body)
-		if err != nil {
-			return nil, err
-		}
-		return nil, a.Restore(b)
-	})
+	mux.Handle("GET /api/catalog", endpoint(getCatalog))
+	mux.Handle("GET /api/status", endpoint(a.getStatus))
+	mux.Handle("GET /api/state", endpoint(a.getState))
+	mux.Handle("GET /api/battery", endpoint(a.getBattery))
+	mux.Handle("PUT /api/settings", endpoint(a.putSettings))
+	mux.Handle("PUT /api/keymap", endpoint(a.putKeymap))
+	mux.Handle("PUT /api/macros", endpoint(a.putMacros))
+	mux.Handle("PUT /api/colors/{slot}", endpoint(a.putColors))
+	mux.Handle("PUT /api/clock", endpoint(a.putClock))
+	mux.Handle("POST /api/screen/preview", endpoint(previewScreen))
+	mux.Handle("PUT /api/screen", endpoint(a.putScreen))
+	mux.Handle("POST /api/screen/save", endpoint(saveScreen))
+	mux.Handle("POST /api/backup", endpoint(a.postBackup))
+	mux.Handle("PUT /api/restore", endpoint(a.putRestore))
+
 	// CrossOriginProtection stops other websites from sending changes. The host check stops
 	// a site that points its own name at 127.0.0.1 from reading the API.
-	return http.NewCrossOriginProtection().Handler(localOnly(mux))
+	return http.NewCrossOriginProtection().Handler(localOnly(mux)), nil
+}
+
+// endpoint answers with the returned value as JSON, or with a message for the error.
+type endpoint func(r *http.Request) (any, error)
+
+func (fn endpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+	res, err := fn(r)
+
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	if err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		res = map[string]string{"error": message(r, err)}
+	}
+
+	if err := json.NewEncoder(w).Encode(res); err != nil {
+		slog.Warn("send answer", "request", r.Pattern, "error", err)
+	}
+}
+
+func getCatalog(*http.Request) (any, error) {
+	return map[string]any{
+		"modes":      noir.Modes,
+		"screens":    noir.Screens,
+		"keys":       noir.Keys,
+		"actions":    noir.ActionGroups(),
+		"customMode": noir.ModeCustom,
+		"colorSlots": noir.ColorSlots,
+		"maxFrames":  noir.MaxFrames,
+		"maxZoom":    noir.MaxZoom,
+	}, nil
+}
+
+func (a *App) getStatus(r *http.Request) (any, error) {
+	s, err := a.Status(r.Context())
+	if err != nil {
+		return nil, err
+	}
+
+	s.WriteBlocked = sentence(s.WriteBlocked)
+
+	return s, nil
+}
+
+func (a *App) getState(*http.Request) (any, error) {
+	return a.State()
+}
+
+func (a *App) getBattery(r *http.Request) (any, error) {
+	return a.Battery(r.Context())
+}
+
+func (a *App) putSettings(r *http.Request) (any, error) {
+	return nil, a.UpdateSettings(r.Context(), func(s *noir.Settings) error {
+		return decode(r, s)
+	})
+}
+
+func (a *App) putKeymap(r *http.Request) (any, error) {
+	req := map[int]string{}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+
+	return nil, a.SetKeymap(r.Context(), req)
+}
+
+func (a *App) putMacros(r *http.Request) (any, error) {
+	var req struct {
+		Macros []noir.Macro   `json:"macros"`
+		Keymap map[int]string `json:"keymap"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+
+	return nil, a.SetMacros(r.Context(), req.Macros, req.Keymap)
+}
+
+func (a *App) putColors(r *http.Request) (any, error) {
+	slot, err := strconv.Atoi(r.PathValue("slot"))
+	if err != nil {
+		return nil, errInvalidRequest
+	}
+
+	req := map[int]noir.RGB{}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+
+	return nil, a.SetColors(r.Context(), slot, req)
+}
+
+func (a *App) putClock(r *http.Request) (any, error) {
+	return nil, a.SyncClock(r.Context())
+}
+
+func previewScreen(r *http.Request) (any, error) {
+	options, err := screenOptions(r)
+	if err != nil {
+		return nil, err
+	}
+
+	picture, err := io.ReadAll(r.Body)
+	if err != nil {
+		return nil, errInvalidRequest
+	}
+
+	frames, frameMS, err := noir.DecodeScreen(picture, options)
+	if err != nil {
+		return nil, err
+	}
+
+	res := make([][]byte, len(frames))
+	for i := range frames {
+		res[i] = frames[i][:]
+	}
+
+	return map[string]any{
+		"frames":  res,
+		"frameMs": frameMS,
+	}, nil
+}
+
+func screenOptions(r *http.Request) (noir.ScreenOptions, error) {
+	q := r.URL.Query()
+	threshold, err := strconv.Atoi(q.Get("threshold"))
+	if err != nil {
+		return noir.ScreenOptions{}, errInvalidRequest
+	}
+
+	var area noir.Area
+	if q.Has("zoom") {
+		for name, field := range map[string]*float64{
+			"x":    &area.X,
+			"y":    &area.Y,
+			"zoom": &area.Zoom,
+		} {
+			if *field, err = strconv.ParseFloat(q.Get(name), 64); err != nil {
+				return noir.ScreenOptions{}, errInvalidRequest
+			}
+		}
+	}
+
+	return noir.ScreenOptions{
+		Fit:       noir.Fit(q.Get("fit")),
+		Area:      area,
+		Threshold: threshold,
+		Invert:    q.Get("invert") == "1",
+		Dither:    q.Get("dither") == "1",
+	}, nil
+}
+
+func (a *App) putScreen(r *http.Request) (any, error) {
+	var req struct {
+		Frames  [][]byte `json:"frames"`
+		FrameMS int      `json:"frameMs"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+
+	frames := make([]noir.Frame, len(req.Frames))
+	for i, f := range req.Frames {
+		if len(f) != len(frames[i]) {
+			return nil, errInvalidRequest
+		}
+
+		frames[i] = noir.Frame(f)
+	}
+
+	return nil, a.SetScreen(r.Context(), frames, req.FrameMS)
+}
+
+func saveScreen(r *http.Request) (any, error) {
+	picture, err := io.ReadAll(r.Body)
+	if err != nil {
+		return nil, errInvalidRequest
+	}
+
+	path, err := savePicture(picture)
+	if err != nil {
+		return nil, err
+	}
+
+	return map[string]string{"path": path}, nil
 }
 
 // savePicture writes a PNG to the Downloads folder. The page cannot do this itself, because the
 // app windows have no download manager.
-func savePicture(b []byte) (string, error) {
+func savePicture(picture []byte) (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("find home folder: %w", err)
 	}
+
 	dir := filepath.Join(home, "Downloads")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return "", err
+		return "", fmt.Errorf("create Downloads folder: %w", err)
 	}
+
 	path := filepath.Join(dir, "timeless82-"+time.Now().Format("2006-01-02T15-04-05.000")+".png")
-	return path, os.WriteFile(path, b, 0o644)
+	if err := os.WriteFile(path, picture, 0o644); err != nil {
+		return "", fmt.Errorf("save picture: %w", err)
+	}
+
+	return path, nil
+}
+
+func (a *App) postBackup(r *http.Request) (any, error) {
+	path, err := a.Backup(r.Context())
+	if err != nil {
+		return nil, err
+	}
+
+	return map[string]string{
+		"path": path,
+		"name": filepath.Base(path),
+	}, nil
+}
+
+func (a *App) putRestore(r *http.Request) (any, error) {
+	backup, err := io.ReadAll(r.Body)
+	if err != nil {
+		return nil, errInvalidRequest
+	}
+
+	return nil, a.Restore(r.Context(), backup)
+}
+
+func decode(r *http.Request, v any) error {
+	d := json.NewDecoder(r.Body)
+	d.DisallowUnknownFields()
+	if err := d.Decode(v); err != nil {
+		return errInvalidRequest
+	}
+
+	return nil
 }
 
 func localOnly(next http.Handler) http.Handler {
@@ -159,33 +341,7 @@ func localOnly(next http.Handler) http.Handler {
 			http.Error(w, "NCM only answers on localhost", http.StatusForbidden)
 			return
 		}
+
 		next.ServeHTTP(w, r)
 	})
-}
-
-func decode(r *http.Request, v any) error {
-	d := json.NewDecoder(r.Body)
-	d.DisallowUnknownFields()
-	return d.Decode(v)
-}
-
-func decodeScreen(r *http.Request) ([]noir.Frame, int, error) {
-	q := r.URL.Query()
-	threshold, err := strconv.Atoi(q.Get("threshold"))
-	if err != nil {
-		return nil, 0, errors.New("threshold is not a number")
-	}
-	b, err := io.ReadAll(r.Body)
-	if err != nil {
-		return nil, 0, err
-	}
-	var area noir.Area
-	if q.Has("zoom") {
-		for name, v := range map[string]*float64{"x": &area.X, "y": &area.Y, "zoom": &area.Zoom} {
-			if *v, err = strconv.ParseFloat(q.Get(name), 64); err != nil {
-				return nil, 0, fmt.Errorf("area %s is not a number", name)
-			}
-		}
-	}
-	return noir.DecodeScreen(b, noir.ScreenOptions{Area: area, Fit: noir.Fit(q.Get("fit")), Threshold: threshold, Invert: q.Get("invert") == "1", Dither: q.Get("dither") == "1"})
 }

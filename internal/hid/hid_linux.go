@@ -2,6 +2,7 @@ package hid
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -19,46 +20,72 @@ const hidID = "0003:0000320F:00005055"
 var configCollection = []byte{0x06, 0x1c, 0xff, 0x09, 0x92, 0xa1, 0x01, 0x85, configID}
 
 // Find locates the hidraw node of the configuration interface. It only reads sysfs.
-func Find() (Info, error) { return find("/sys/class/hidraw") }
+func Find() (Info, error) {
+	return find("/sys/class/hidraw")
+}
 
 func find(root string) (Info, error) {
 	nodes, err := filepath.Glob(filepath.Join(root, "hidraw*"))
 	if err != nil {
-		return Info{}, err
+		return Info{}, fmt.Errorf("list hidraw devices: %w", err)
 	}
-	for _, n := range nodes {
-		dev := filepath.Join(n, "device")
+
+	for _, node := range nodes {
+		dev := filepath.Join(node, "device")
+
 		uevent, err := os.ReadFile(filepath.Join(dev, "uevent"))
 		if err != nil || !strings.Contains(string(uevent), "HID_ID="+hidID) {
 			continue
 		}
+
 		desc, err := os.ReadFile(filepath.Join(dev, "report_descriptor"))
 		if err != nil || !bytes.Contains(desc, configCollection) {
 			continue
 		}
-		info := Info{Path: "/dev/" + filepath.Base(n)}
-		for line := range strings.Lines(string(uevent)) {
-			if v, ok := strings.CutPrefix(line, "HID_NAME="); ok {
-				info.Name = strings.TrimSpace(v)
-			}
-		}
-		// hidrawN/device is the HID device; its parents are the USB interface and the USB device.
-		real, err := filepath.EvalSymlinks(dev)
+
+		version, err := readVersion(dev)
 		if err != nil {
 			return Info{}, err
 		}
-		raw, err := os.ReadFile(filepath.Join(real, "../../bcdDevice"))
-		if err != nil {
-			return Info{}, fmt.Errorf("read firmware version: %w", err)
-		}
-		v, err := strconv.ParseUint(strings.TrimSpace(string(raw)), 16, 16)
-		if err != nil {
-			return Info{}, fmt.Errorf("parse firmware version: %w", err)
-		}
-		info.Version = uint16(v)
-		return info, nil
+
+		return Info{
+			Path:    "/dev/" + filepath.Base(node),
+			Name:    readName(string(uevent)),
+			Version: version,
+		}, nil
 	}
+
 	return Info{}, ErrNotFound
+}
+
+func readName(uevent string) string {
+	for line := range strings.Lines(uevent) {
+		if name, ok := strings.CutPrefix(line, "HID_NAME="); ok {
+			return strings.TrimSpace(name)
+		}
+	}
+
+	return ""
+}
+
+func readVersion(dev string) (uint16, error) {
+	hidDevice, err := filepath.EvalSymlinks(dev)
+	if err != nil {
+		return 0, fmt.Errorf("locate USB device: %w", err)
+	}
+
+	// The HID device's parents are the USB interface and then the USB device.
+	raw, err := os.ReadFile(filepath.Join(hidDevice, "../../bcdDevice"))
+	if err != nil {
+		return 0, fmt.Errorf("read firmware version: %w", err)
+	}
+
+	version, err := strconv.ParseUint(strings.TrimSpace(string(raw)), 16, 16)
+	if err != nil {
+		return 0, fmt.Errorf("parse firmware version: %w", err)
+	}
+
+	return uint16(version), nil
 }
 
 // Conn is an open configuration interface.
@@ -68,19 +95,30 @@ type Conn struct {
 	done    chan struct{}
 }
 
-func Open(path string) (*Conn, error) {
+func Open(ctx context.Context, path string) (*Conn, error) {
 	f, err := os.OpenFile(path, os.O_RDWR|syscall.O_NONBLOCK, 0)
 	if errors.Is(err, fs.ErrPermission) {
-		return nil, fmt.Errorf("no permission to open %s; install packaging/linux/70-noir-timeless82.rules, then replug the keyboard", path)
+		return nil, fmt.Errorf(
+			"open %s: %w; install packaging/linux/70-noir-timeless82.rules, then replug the keyboard",
+			path,
+			ErrNoPermission,
+		)
 	}
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("open keyboard: %w", err)
 	}
-	if err := lock(f); err != nil {
-		return nil, errors.Join(err, f.Close())
+
+	if err := lock(ctx, f); err != nil {
+		return nil, errors.Join(fmt.Errorf("lock keyboard: %w", err), f.Close())
 	}
-	c := &Conn{f: f, replies: make(chan []byte, 16), done: make(chan struct{})}
+
+	c := &Conn{
+		f:       f,
+		replies: make(chan []byte, 16),
+		done:    make(chan struct{}),
+	}
 	go c.readLoop()
+
 	return c, nil
 }
 
@@ -88,6 +126,7 @@ func Open(path string) (*Conn, error) {
 // every other report is dropped here and never leaves this function.
 func (c *Conn) readLoop() {
 	defer close(c.replies)
+
 	buf := make([]byte, reportLen)
 	for {
 		n, err := c.f.Read(buf)
@@ -97,6 +136,7 @@ func (c *Conn) readLoop() {
 		if n != reportLen || buf[0] != configID {
 			continue
 		}
+
 		select {
 		case c.replies <- bytes.Clone(buf):
 		case <-c.done:
@@ -107,13 +147,18 @@ func (c *Conn) readLoop() {
 
 func (c *Conn) Write(p []byte) error {
 	n, err := c.f.Write(p)
-	if err == nil && n != len(p) {
-		err = fmt.Errorf("short write: %d of %d bytes", n, len(p))
+	if err != nil {
+		return err
 	}
-	return err
+	if n != len(p) {
+		return fmt.Errorf("short write: %d of %d bytes", n, len(p))
+	}
+
+	return nil
 }
 
 func (c *Conn) Close() error {
 	close(c.done)
+
 	return c.f.Close()
 }

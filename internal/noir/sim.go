@@ -1,9 +1,8 @@
 package noir
 
 import (
-	"os"
+	"context"
 	"sync"
-	"time"
 )
 
 // SimVersion is the firmware version the simulated keyboard reports.
@@ -35,37 +34,59 @@ func NewSim() *Sim {
 			s.factory[i] = bindKey
 		}
 	}
+
 	// Positions run down the columns of a 6-row matrix. LEDs run in reading order.
 	for i, k := range Keys {
 		p := i%6*21 + i/6
 		b, _ := lookupBinding(k.Default)
+
 		copy(s.factory[p*3:], b.Bytes[:])
 		s.leds[p] = byte(i)
 	}
 	s.Keys = s.factory
+
 	return s
 }
 
 func (s *Sim) Write(p []byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
 	if len(p) != packetLen || p[0] != reportID || checksum(p) != uint16(p[1])|uint16(p[2])<<8 {
 		return nil
 	}
+
 	r := make([]byte, packetLen)
 	copy(r, p[:headerLen])
-	cmd, n, at := command(p[3]), int(p[4]), int(p[5])|int(p[6])<<8
-	if n > chunkLen || byte(cmd) == s.Fail || !s.run(cmd, at, p[headerLen:headerLen+n], r[headerLen:headerLen+n]) {
+
+	cmd := command(p[3])
+	n := int(p[4])
+	at := int(p[5]) | int(p[6])<<8
+	if n > chunkLen ||
+		byte(cmd) == s.Fail ||
+		!s.run(cmd, at, p[headerLen:headerLen+n], r[headerLen:headerLen+n]) {
 		r[7] = 0xff
 	}
+
 	s.replies = append(s.replies, r)
+
 	return nil
 }
 
-func (s *Sim) run(cmd command, at int, in, out []byte) bool {
+func (s *Sim) run(
+	cmd command,
+	at int,
+	in []byte,
+	out []byte,
+) bool {
 	info := [infoLen]byte{0xaa, 0x55, 0, 0, 0, 128, 24}
-	load := func(mem []byte) bool { return at+len(out) <= len(mem) && copy(out, mem[at:]) == len(out) }
-	store := func(mem []byte) bool { return at+len(in) <= len(mem) && copy(mem[at:], in) == len(in) }
+	load := func(mem []byte) bool {
+		return at+len(out) <= len(mem) && copy(out, mem[at:]) == len(out)
+	}
+	store := func(mem []byte) bool {
+		return at+len(in) <= len(mem) && copy(mem[at:], in) == len(in)
+	}
+
 	switch cmd {
 	case cmdBegin:
 		s.open = true
@@ -94,18 +115,34 @@ func (s *Sim) run(cmd command, at int, in, out []byte) bool {
 	case cmdWriteScreen:
 		return s.open && store(s.Screen[:])
 	}
+
 	return false
 }
 
-func (s *Sim) Read(time.Duration) ([]byte, error) {
+// Read never waits: a reply that is not there yet will not come.
+func (s *Sim) Read(context.Context) ([]byte, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
 	if len(s.replies) == 0 {
-		return nil, os.ErrDeadlineExceeded
+		return nil, context.DeadlineExceeded
 	}
+
 	r := s.replies[0]
 	s.replies = s.replies[1:]
+
 	return r, nil
 }
 
-func (s *Sim) Close() error { return nil }
+func (s *Sim) Discard() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.replies = nil
+
+	return nil
+}
+
+func (s *Sim) Close() error {
+	return nil
+}

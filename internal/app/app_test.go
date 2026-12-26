@@ -1,7 +1,8 @@
 package app
 
 import (
-	"io"
+	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,26 +14,51 @@ import (
 	"ncm/internal/noir"
 )
 
-func newSimApp(t *testing.T, version uint16) (*App, *noir.Sim) {
-	sim := noir.NewSim()
-	return New(t.TempDir(), func() (hid.Info, noir.Transport, error) {
+func connectTo(sim *noir.Sim, version uint16) Connector {
+	return func(context.Context) (hid.Info, noir.Transport, error) {
 		return hid.Info{Version: version}, sim, nil
-	}), sim
+	}
+}
+
+func newSimApp(t *testing.T, version uint16) (*App, *noir.Sim) {
+	t.Helper()
+
+	sim := noir.NewSim()
+
+	return New(t.TempDir(), connectTo(sim, version)), sim
 }
 
 func must(t *testing.T, err error) {
 	t.Helper()
+
 	if err != nil {
 		t.Fatal(err)
 	}
 }
 
+func send(t *testing.T, a *App, r *http.Request) *httptest.ResponseRecorder {
+	t.Helper()
+
+	h, err := a.Handler()
+	must(t, err)
+
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+
+	return w
+}
+
 func TestOtherFirmwareIsReadOnly(t *testing.T) {
 	a, sim := newSimApp(t, 0x0105)
 	before := sim.Config
-	s, err := a.Status()
+
+	s, err := a.Status(t.Context())
 	must(t, err)
-	if s.WriteBlocked == "" || a.SyncClock() == nil || a.SetKeymap(nil) == nil {
+
+	if s.WriteBlocked == "" {
+		t.Error("the status does not say that writes are blocked")
+	}
+	if a.SyncClock(t.Context()) == nil || a.SetKeymap(t.Context(), nil) == nil {
 		t.Error("writes are allowed on untested firmware")
 	}
 	if sim.Config != before {
@@ -43,19 +69,33 @@ func TestOtherFirmwareIsReadOnly(t *testing.T) {
 func TestFirstChangeMakesABackupThatRestores(t *testing.T) {
 	a, sim := newSimApp(t, 0x0106)
 	config, keys := sim.Config, sim.Keys
-	must(t, a.UpdateSettings(func(s *noir.Settings) error { s.Mode, s.PollingHz = 6, 125; return nil }))
-	must(t, a.SetMacros([]noir.Macro{{Name: "m", Events: []noir.MacroEvent{{Input: "A", Down: true}}}}, nil))
-	must(t, a.SetKeymap(map[int]string{63: "Esc", 1: "Macro:m"}))
+	macro := noir.Macro{
+		Name:   "m",
+		Events: []noir.MacroEvent{{Input: "A", Down: true}},
+	}
+
+	must(t, a.UpdateSettings(t.Context(), func(s *noir.Settings) error {
+		s.Mode = 6
+		s.PollingHz = 125
+
+		return nil
+	}))
+	must(t, a.SetMacros(t.Context(), []noir.Macro{macro}, nil))
+	must(t, a.SetKeymap(t.Context(), map[int]string{63: "Esc", 1: "Macro:m"}))
 	if sim.Keys == keys {
 		t.Fatal("the keymap was not written")
 	}
-	files, _ := filepath.Glob(filepath.Join(a.dir, "backups", "*.json"))
+
+	files, err := filepath.Glob(filepath.Join(a.dir, "backups", "*.json"))
+	must(t, err)
 	if len(files) != 1 {
 		t.Fatalf("%d backups", len(files))
 	}
+
 	b, err := os.ReadFile(files[0])
 	must(t, err)
-	must(t, a.Restore(b))
+	must(t, a.Restore(t.Context(), b))
+
 	copy(config[0x23:], sim.Config[0x23:0x26]) // the clock is set on every write
 	if sim.Config != config || sim.Keys != keys {
 		t.Error("the restore did not bring back the first settings and keys")
@@ -64,27 +104,33 @@ func TestFirstChangeMakesABackupThatRestores(t *testing.T) {
 
 func TestMacroChangeKeepsKeysOnTheRightMacro(t *testing.T) {
 	a, sim := newSimApp(t, 0x0106)
-	x, y := noir.Macro{Name: "x"}, noir.Macro{Name: "y"}
-	must(t, a.SetMacros([]noir.Macro{x, y}, nil))
-	must(t, a.SetKeymap(map[int]string{1: "Macro:y"}))
+	x := noir.Macro{Name: "x"}
+	y := noir.Macro{Name: "y"}
+
+	must(t, a.SetMacros(t.Context(), []noir.Macro{x, y}, nil))
+	must(t, a.SetKeymap(t.Context(), map[int]string{1: "Macro:y"}))
 	if !strings.Contains(string(sim.Keys[:]), "\x70\x01\x00") {
 		t.Fatal("F1 does not run macro 1")
 	}
+
 	renamed := map[int]string{1: "Macro:z"}
-	must(t, a.SetMacros([]noir.Macro{{Name: "z"}}, renamed))
+	must(t, a.SetMacros(t.Context(), []noir.Macro{{Name: "z"}}, renamed))
 	if !strings.Contains(string(sim.Keys[:]), "\x70\x00\x00") {
 		t.Error("F1 was not moved to macro 0")
 	}
-	if a.SetMacros([]noir.Macro{x}, renamed) == nil {
+
+	if a.SetMacros(t.Context(), []noir.Macro{x}, renamed) == nil {
 		t.Error("a macro that a key uses was removed")
 	}
 }
 
 func TestTwoProcessesShareTheRecord(t *testing.T) {
 	a, sim := newSimApp(t, 0x0106)
-	other := New(a.dir, func() (hid.Info, noir.Transport, error) { return hid.Info{Version: 0x0106}, sim, nil })
-	must(t, a.SetKeymap(map[int]string{1: "A"}))
-	must(t, other.SetColors(1, map[int]noir.RGB{0: {1, 2, 3}}))
+	other := New(a.dir, connectTo(sim, 0x0106))
+
+	must(t, a.SetKeymap(t.Context(), map[int]string{1: "A"}))
+	must(t, other.SetColors(t.Context(), 1, map[int]noir.RGB{0: {1, 2, 3}}))
+
 	s, err := a.State()
 	must(t, err)
 	if s.Keymap[1] != "A" || s.Colors[1][0] != (noir.RGB{1, 2, 3}) {
@@ -92,39 +138,131 @@ func TestTwoProcessesShareTheRecord(t *testing.T) {
 	}
 }
 
+func TestStartedChangeFinishesAfterItsCallerLeaves(t *testing.T) {
+	a, sim := newSimApp(t, 0x0106)
+	ctx, leave := context.WithCancel(t.Context())
+
+	must(t, a.UpdateSettings(ctx, func(s *noir.Settings) error {
+		leave()
+		s.Mode = 6
+
+		return nil
+	}))
+	if sim.Config[1] != 6 {
+		t.Error("the change did not reach the keyboard")
+	}
+
+	err := a.UpdateSettings(ctx, func(*noir.Settings) error { return nil })
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("a change after its caller left gave %v", err)
+	}
+}
+
 func TestServerRejectsOtherSites(t *testing.T) {
 	a, sim := newSimApp(t, 0x0106)
 	before := sim.Config
+
 	for _, c := range []struct {
-		host, origin, method string
-		want                 int
+		name   string
+		host   string
+		origin string
+		method string
+		path   string
+		want   int
 	}{
-		{"127.0.0.1:8282", "", "GET", 200},
-		{"evil.example:8282", "", "GET", 403},
-		{"127.0.0.1:8282", "https://evil.example", "PUT", 403},
+		{
+			name:   "own page",
+			host:   "127.0.0.1:8282",
+			method: http.MethodGet,
+			path:   "/api/state",
+			want:   http.StatusOK,
+		},
+		{
+			name:   "other name for this computer",
+			host:   "evil.example:8282",
+			method: http.MethodGet,
+			path:   "/api/state",
+			want:   http.StatusForbidden,
+		},
+		{
+			name:   "change from another site",
+			host:   "127.0.0.1:8282",
+			origin: "https://evil.example",
+			method: http.MethodPut,
+			path:   "/api/settings",
+			want:   http.StatusForbidden,
+		},
 	} {
-		path := "/api/state"
-		if c.method == "PUT" {
-			path = "/api/settings"
-		}
-		r := httptest.NewRequest(c.method, "http://"+c.host+path, strings.NewReader(`{"mode":6}`))
-		if c.origin != "" {
-			r.Header.Set("Origin", c.origin)
-		}
-		w := httptest.NewRecorder()
-		a.Handler().ServeHTTP(w, r)
-		if w.Code != c.want {
-			b, _ := io.ReadAll(w.Body)
-			t.Errorf("%+v: got %d %s", c, w.Code, b)
-		}
+		t.Run(c.name, func(t *testing.T) {
+			r := httptest.NewRequest(c.method, "http://"+c.host+c.path, strings.NewReader(`{"mode":6}`))
+			if c.origin != "" {
+				r.Header.Set("Origin", c.origin)
+			}
+
+			if w := send(t, a, r); w.Code != c.want {
+				t.Errorf("got %d %s, want %d", w.Code, w.Body, c.want)
+			}
+		})
 	}
+
 	if sim.Config != before {
 		t.Error("another site changed the keyboard")
 	}
+}
+
+func TestPartialSettingsKeepTheRest(t *testing.T) {
+	a, sim := newSimApp(t, 0x0106)
+	brightness := sim.Config[2]
+
 	r := httptest.NewRequest(http.MethodPut, "http://127.0.0.1:8282/api/settings", strings.NewReader(`{"mode":6}`))
-	w := httptest.NewRecorder()
-	a.Handler().ServeHTTP(w, r)
-	if w.Code != 200 || sim.Config[1] != 6 || sim.Config[2] != before[2] {
+	w := send(t, a, r)
+
+	if w.Code != http.StatusOK || sim.Config[1] != 6 || sim.Config[2] != brightness {
 		t.Errorf("a partial change gave %d and config % x", w.Code, sim.Config[:9])
+	}
+}
+
+func TestPageSeesOnlyMessagesWrittenForIt(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		connect error
+		body    string
+		want    string
+	}{
+		{
+			name: "refused value",
+			body: `{"brightness":5}`,
+			want: "Brightness and speed go from 0 to 4.",
+		},
+		{
+			name: "broken request",
+			body: `{"brightness":`,
+			want: "The request is not valid",
+		},
+		{
+			name:    "known failure",
+			connect: hid.ErrNotFound,
+			want:    "Connect the cable",
+		},
+		{
+			name:    "unexpected failure",
+			connect: errors.New("open /dev/hidraw1: secret detail"),
+			want:    "Something went wrong.",
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			sim := noir.NewSim()
+			a := New(t.TempDir(), func(context.Context) (hid.Info, noir.Transport, error) {
+				return hid.Info{Version: 0x0106}, sim, c.connect
+			})
+
+			r := httptest.NewRequest(http.MethodPut, "http://127.0.0.1:8282/api/settings", strings.NewReader(c.body))
+			w := send(t, a, r)
+
+			got := w.Body.String()
+			if w.Code != http.StatusBadRequest || !strings.Contains(got, c.want) || strings.Contains(got, "secret") {
+				t.Errorf("got %d %s, want %q", w.Code, got, c.want)
+			}
+		})
 	}
 }
