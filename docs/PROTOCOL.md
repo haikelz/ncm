@@ -2,10 +2,15 @@
 
 These notes describe how NCM talks to a Noir Timeless82 v1, USB ID `320f:5055`, firmware 1.06.
 
-**Reading and settings writes are confirmed on a real keyboard.** Packets, checksums and commands `01`,
-`02`, `03`, `05`, `06`, `07`, `08`, `0a`, `12`, `13`, `14`, `1a` and `1b` work as described. The keyboard reported 128 key positions, 24
-macro blocks and all 82 factory bindings. Settings read back exactly as written. Pictures
-sent with `21` show correctly, as the owner reports. Commands `09`, `0b` and `15` have not been sent yet.
+What a real keyboard has confirmed so far:
+
+| Commands | Result |
+|---|---|
+| `01`, `02`, `03`, `05`, `06`, `07`, `1a`, `1b` | Work as described. The keyboard reported 128 key positions, 24 macro blocks and all 82 factory bindings. Settings read back exactly as written |
+| `08`, `0a`, `14` | Answer without an error. The keymap has the expected layout. The colors and macros were all zeros |
+| `12`, `13` | Answer without an error and leave the saved settings alone. Nobody has confirmed yet that the colors show |
+| `21` | Pictures show correctly, as the owner reports |
+| `09`, `0b`, `15` | Not sent yet |
 
 ## Sources
 
@@ -20,8 +25,8 @@ Each section names its source with one of these labels.
 - Assumed: a conclusion that fits the evidence but that nothing states.
 
 [PeriHub's EVision notes](https://github.com/hex-dump/perihub/blob/main/docs/protocols/evision.md)
-describe the same packet family on other keyboards. NCM follows the app where the two differ: the
-app uses 56 bytes per settings profile, and PeriHub describes 64.
+describe the same packet family on other keyboards. PeriHub describes 64 bytes per settings profile and the app
+uses 56. The 1.06 firmware agrees with PeriHub on the distance between profiles, so NCM follows the firmware.
 
 ## USB (hardware)
 
@@ -175,7 +180,8 @@ the five sets on the computer and writes the chosen one to the active profile.
 
 Command `12` takes the same bytes as a color table, from offset 0, without a begin or end. It writes only to
 working memory. The Timeless82's highest LED number is 89, so a picture of all keys is 270 bytes in five packets.
-On a real keyboard, NCM sent 965 pictures in 10 seconds without an error, and the saved settings did not change.
+On a real keyboard, NCM sent 965 pictures in 10 seconds without an error, and the saved settings did not change. The
+lighting effect was 20 (Off) during that test.
 
 The keyboard also leaves live mode by itself when pictures stop (firmware: a counter at `gp+2d5`; its unit is
 unknown), so NCM repeats an unchanged picture every 100 ms. Command `13` ends live mode at once.
