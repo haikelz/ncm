@@ -28,7 +28,7 @@ const (
 	cmdInfo        command = 0x03
 	cmdReadConfig  command = 0x05
 	cmdWriteConfig command = 0x06
-	cmdReadKeys    command = 0x07
+	cmdReadFactory command = 0x07
 	cmdWriteKeys   command = 0x09
 	cmdWriteColors command = 0x0b
 	cmdWriteMacros command = 0x15

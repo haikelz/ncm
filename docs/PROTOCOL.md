@@ -62,7 +62,7 @@ which it answers with an error. Rows without an app function come from the firmw
 | `05` | `47fa80` | Read settings | yes |
 | `06` | `47f800` | Write settings | yes |
 | `07` | `47eac0` | Read the key table | yes |
-| `08` | | Read the keymap that `09` writes; not tried | no |
+| `08` | | Read the keymap that `09` writes | no |
 | `09` | `47e330` | Write the key table | yes |
 | `0a` | | Read the per-key colors that `0b` writes; not tried | no |
 | `0b` | `47f2a0` | Write a per-key color set | yes |
@@ -106,8 +106,9 @@ position by its factory binding and builds new tables from that table.
 
 ## Settings block (app: `49b470`)
 
-Each profile has 56 bytes at profile × 56. The app only writes profile 0. NCM uses the profile that
-byte 0 names.
+Each profile's block starts at profile × 64 and NCM uses its first 56 bytes, as the app does (firmware:
+`2001bd00`). The app only writes profile 0. NCM uses the profile that byte 0 names. The firmware reads that
+byte from profile 0's block and takes any value above 2 as 0 (`2000ad84`).
 
 | Offset | Meaning |
 |---|---|
@@ -122,7 +123,7 @@ byte 0 names.
 | `14` | N-key rollover; 1 is assumed to mean on |
 | `15` | Lock the Windows key |
 | `16` | Polling rate: 0 is 1000 Hz, 1 is 500, 2 is 250, 3 is 125 |
-| `19` | Per-key color set, 0 to 4 |
+| `19` | Color set chosen in the app, 0 to 4. The firmware never reads it |
 | `21` | Display mode (firmware): 0 status screen, 1 rocket, 2 Timeless82 logo, 3 turntable, 4 uploaded frames. The app only ever writes 4. NCM writes 0 to 3 too, which has not been tried yet |
 | `22` | Number of uploaded frames |
 | `23`–`25` | Clock as seconds, minutes, hours in BCD |
@@ -131,8 +132,9 @@ byte 0 names.
 NCM keeps every other byte as it was read. It reads the block back after a write and reports a
 difference.
 
-## Key table (app)
+## Key table (app, firmware)
 
+Each profile's keymap starts at profile × 384 (firmware: `2001be68` writes it and `2001c07c` reads it).
 Each key position takes three bytes.
 
 | Bytes | Action |
@@ -155,10 +157,17 @@ Macro memory is written as a whole. All numbers have the low byte first.
 An event is a 2-byte delay in ms, a type and a code. Type 10 is a key, 9 a modifier and 1 a mouse
 button. Bit 7 of the type is set for a press.
 
-## Per-key colors (app)
+## Per-key colors (app, firmware)
 
-There are five sets of 512 bytes. A set holds red, green and blue for each LED number. Command `1b`
-gives the LED number of each key position.
+Each profile's colors start at profile × 384 (firmware: `2001bdc8` writes them and `2001be24` reads them).
+They hold red, green and blue for each LED number. Command `1b` gives the LED number of each key position.
+
+A table must be written from its first byte. The firmware moves to a fresh flash area only when a write
+starts exactly there.
+
+The Windows app offers five color sets and writes set n at n × 512, which runs across the firmware's
+384-byte tables. The Custom effect always shows the active profile's table (`2000b094`). NCM therefore keeps
+the five sets on the computer and writes the chosen one to the active profile.
 
 ## Display (app: `4a9b40`, `4a9e40`; firmware)
 

@@ -16,14 +16,14 @@ type Sim struct {
 	replies [][]byte
 	open    bool
 
-	Config  [(maxProfile + 1) * configLen]byte
-	Keys    [128 * 3]byte
-	Colors  [ColorSlots * colorSetLen]byte
+	Config  [(maxProfile + 1) * configStride]byte
+	Keys    [maxProfile + 1][tableLen]byte
+	Colors  [maxProfile + 1][tableLen]byte
 	Macros  [24 * macroBlock]byte
 	Screen  [1 << 16]byte
 	Fail    byte // answer an error to this command
-	factory [128 * 3]byte
-	leds    [128]byte
+	factory [tableLen]byte
+	leds    [maxKeyCount]byte
 }
 
 func NewSim() *Sim {
@@ -43,7 +43,9 @@ func NewSim() *Sim {
 		copy(s.factory[p*3:], b.Bytes[:])
 		s.leds[p] = byte(i)
 	}
-	s.Keys = s.factory
+	for i := range s.Keys {
+		s.Keys[i] = s.factory
+	}
 
 	return s
 }
@@ -87,6 +89,17 @@ func (s *Sim) run(
 		return at+len(in) <= len(mem) && copy(mem[at:], in) == len(in)
 	}
 
+	// Each profile's table is a separate flash area, so a packet cannot run into the next one.
+	table := func(tables *[maxProfile + 1][tableLen]byte) []byte {
+		i := at / tableLen
+		if i >= len(tables) {
+			return nil
+		}
+		at %= tableLen
+
+		return tables[i][:]
+	}
+
 	switch cmd {
 	case cmdBegin:
 		s.open = true
@@ -98,18 +111,18 @@ func (s *Sim) run(
 		return load(info[:])
 	case cmdReadConfig:
 		return load(s.Config[:])
-	case cmdReadKeys:
+	case cmdReadFactory:
 		return load(s.factory[:])
 	case cmdReadLEDs:
 		return load(s.leds[:])
 	case cmdBattery:
 		return load([]byte{0x4f, 1, 0, 0, 0, 0}) // as a real keyboard answered while charging
 	case cmdWriteColors:
-		return store(s.Colors[:])
+		return store(table(&s.Colors))
 	case cmdWriteConfig:
 		return s.open && store(s.Config[:])
 	case cmdWriteKeys:
-		return s.open && store(s.Keys[:])
+		return s.open && store(table(&s.Keys))
 	case cmdWriteMacros:
 		return s.open && store(s.Macros[:])
 	case cmdWriteScreen:

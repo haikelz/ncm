@@ -171,7 +171,7 @@ func (a *App) putMacros(r *http.Request) (any, error) {
 }
 
 func (a *App) putColors(r *http.Request) (any, error) {
-	slot, err := strconv.Atoi(r.PathValue("slot"))
+	slot, err := strconv.ParseUint(r.PathValue("slot"), 10, 8)
 	if err != nil {
 		return nil, errInvalidRequest
 	}
@@ -181,7 +181,7 @@ func (a *App) putColors(r *http.Request) (any, error) {
 		return nil, err
 	}
 
-	return nil, a.SetColors(r.Context(), slot, req)
+	return nil, a.SetColors(r.Context(), uint8(slot), req)
 }
 
 func (a *App) putClock(r *http.Request) (any, error) {

@@ -10,9 +10,9 @@ import (
 
 const (
 	infoLen     = 34
-	maxKeyCount = 170
+	maxKeyCount = 128
 	maxProfile  = 2
-	colorSetLen = 512
+	tableLen    = maxKeyCount * 3 // one profile's keymap or colors
 	batteryLen  = 6
 )
 
@@ -82,7 +82,7 @@ func (d *Device) readTables(ctx context.Context) error {
 		return fmt.Errorf("the keyboard reports %d key positions", n)
 	}
 
-	d.factory, err = d.c.read(ctx, cmdReadKeys, 0, n*3)
+	d.factory, err = d.c.read(ctx, cmdReadFactory, 0, n*3)
 	if err != nil {
 		return err
 	}
@@ -141,7 +141,7 @@ func (d *Device) checkKeys() error {
 }
 
 func (d *Device) readConfig(ctx context.Context) (config, error) {
-	b, err := d.c.read(ctx, cmdReadConfig, d.profile*configLen, configLen)
+	b, err := d.c.read(ctx, cmdReadConfig, d.profile*configStride, configLen)
 	if err != nil {
 		return config{}, fmt.Errorf("read settings: %w", err)
 	}
@@ -185,7 +185,7 @@ func (d *Device) updateConfig(ctx context.Context, change func(*config) error) e
 	c.setClock(time.Now())
 
 	if err := d.c.session(ctx, func() error {
-		return d.c.write(ctx, cmdWriteConfig, d.profile*configLen, c[:])
+		return d.c.write(ctx, cmdWriteConfig, d.profile*configStride, c[:])
 	}); err != nil {
 		return fmt.Errorf("write settings: %w", err)
 	}
@@ -259,8 +259,12 @@ func (d *Device) SetKeymap(
 		copy(table[s.position*3:], b[:])
 	}
 
+	return d.writeKeymap(ctx, table)
+}
+
+func (d *Device) writeKeymap(ctx context.Context, table []byte) error {
 	if err := d.c.session(ctx, func() error {
-		return d.c.write(ctx, cmdWriteKeys, 0, table)
+		return d.c.write(ctx, cmdWriteKeys, d.profile*tableLen, table)
 	}); err != nil {
 		return fmt.Errorf("write keymap: %w", err)
 	}
@@ -275,8 +279,12 @@ func (d *Device) SetMacros(ctx context.Context, macros []Macro) error {
 		return err
 	}
 
+	return d.writeMacros(ctx, b)
+}
+
+func (d *Device) writeMacros(ctx context.Context, memory []byte) error {
 	if err := d.c.session(ctx, func() error {
-		return d.c.write(ctx, cmdWriteMacros, 0, b)
+		return d.c.write(ctx, cmdWriteMacros, 0, memory)
 	}); err != nil {
 		return fmt.Errorf("write macros: %w", err)
 	}
@@ -284,15 +292,8 @@ func (d *Device) SetMacros(ctx context.Context, macros []Macro) error {
 	return nil
 }
 
-// SetColors replaces one per-key color set. Keys that are not listed turn off.
-func (d *Device) SetColors(
-	ctx context.Context,
-	set int,
-	colors map[int]RGB,
-) error {
-	if set < 0 || set >= ColorSlots {
-		return Refuse("color set goes from 0 to %d", ColorSlots-1)
-	}
+// SetColors replaces the active profile's key colors. Keys that are not listed turn off.
+func (d *Device) SetColors(ctx context.Context, colors map[int]RGB) error {
 	if err := d.checkKeys(); err != nil {
 		return err
 	}
@@ -310,7 +311,11 @@ func (d *Device) SetColors(
 		copy(buf[s.led*3:], c[:])
 	}
 
-	if err := d.c.write(ctx, cmdWriteColors, set*colorSetLen, buf); err != nil {
+	return d.writeColors(ctx, buf)
+}
+
+func (d *Device) writeColors(ctx context.Context, buf []byte) error {
+	if err := d.c.write(ctx, cmdWriteColors, d.profile*tableLen, buf); err != nil {
 		return fmt.Errorf("write colors: %w", err)
 	}
 

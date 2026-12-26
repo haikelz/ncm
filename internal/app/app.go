@@ -27,8 +27,8 @@ var (
 	ErrRecord = errors.New("the keyboard was changed, but NCM could not record it")
 )
 
-// State holds what NCM wrote. The keyboard has no known command to read its current keymap,
-// macros or per-key colors, so this file is the only record of them.
+// State holds what NCM wrote, in the form the page edits. The keyboard has room for one color
+// set, so the other sets exist only here.
 type State struct {
 	Factory []byte                   `json:"factory,omitempty"`
 	Keymap  map[int]string           `json:"keymap,omitempty"`
@@ -282,16 +282,24 @@ func (a *App) Battery(ctx context.Context) (noir.Battery, error) {
 
 // UpdateSettings lets change edit the current settings, so a caller can set only some fields.
 func (a *App) UpdateSettings(ctx context.Context, change func(*noir.Settings) error) error {
-	return a.write(ctx, func(ctx context.Context, d *noir.Device, _ *State) error {
+	return a.write(ctx, func(ctx context.Context, d *noir.Device, next *State) error {
 		s, err := d.Settings(ctx)
 		if err != nil {
 			return err
 		}
+
+		shown := s.ColorSlot
 		if err := change(&s); err != nil {
 			return err
 		}
+		if err := d.SetSettings(ctx, s); err != nil {
+			return err
+		}
+		if s.ColorSlot == shown {
+			return nil
+		}
 
-		return d.SetSettings(ctx, s)
+		return d.SetColors(ctx, next.Colors[int(s.ColorSlot)])
 	})
 }
 
@@ -336,35 +344,35 @@ func (a *App) SetMacros(
 	})
 }
 
+// SetColors saves a color set and puts it on the keyboard.
 func (a *App) SetColors(
 	ctx context.Context,
-	slot int,
+	slot uint8,
 	colors map[int]noir.RGB,
 ) error {
 	return a.write(ctx, func(ctx context.Context, d *noir.Device, next *State) error {
-		return setColors(ctx, d, next, slot, colors)
+		s, err := d.Settings(ctx)
+		if err != nil {
+			return err
+		}
+
+		s.ColorSlot = slot
+		if err := d.SetSettings(ctx, s); err != nil {
+			return err
+		}
+		if err := d.SetColors(ctx, colors); err != nil {
+			return err
+		}
+
+		all := maps.Clone(next.Colors)
+		if all == nil {
+			all = map[int]map[int]noir.RGB{}
+		}
+		all[int(slot)] = colors
+		next.Colors = all
+
+		return nil
 	})
-}
-
-func setColors(
-	ctx context.Context,
-	d *noir.Device,
-	next *State,
-	slot int,
-	colors map[int]noir.RGB,
-) error {
-	if err := d.SetColors(ctx, slot, colors); err != nil {
-		return err
-	}
-
-	all := maps.Clone(next.Colors)
-	if all == nil {
-		all = map[int]map[int]noir.RGB{}
-	}
-	all[slot] = colors
-	next.Colors = all
-
-	return nil
 }
 
 func (a *App) SetScreen(
@@ -430,27 +438,45 @@ func (a *App) Restore(ctx context.Context, data []byte) error {
 			return err
 		}
 
-		if next.Macros != nil || b.State.Macros != nil {
-			if err := d.SetMacros(ctx, b.State.Macros); err != nil {
-				return err
-			}
-		}
-		if next.Keymap != nil || b.State.Keymap != nil {
-			if err := d.SetKeymap(ctx, b.State.Keymap, b.State.Macros); err != nil {
-				return err
-			}
+		if err := restoreRecord(ctx, d, *next, b.State); err != nil {
+			return err
 		}
 		next.Macros = b.State.Macros
 		next.Keymap = b.State.Keymap
-
-		for slot, colors := range b.State.Colors {
-			if err := setColors(ctx, d, next, slot, colors); err != nil {
-				return err
-			}
-		}
+		next.Colors = b.State.Colors
 
 		return nil
 	})
+}
+
+// restoreRecord writes what NCM recorded. It leaves alone what neither record mentions,
+// because another program may have written it.
+func restoreRecord(
+	ctx context.Context,
+	d *noir.Device,
+	now State,
+	saved State,
+) error {
+	if now.Macros != nil || saved.Macros != nil {
+		if err := d.SetMacros(ctx, saved.Macros); err != nil {
+			return err
+		}
+	}
+	if now.Keymap != nil || saved.Keymap != nil {
+		if err := d.SetKeymap(ctx, saved.Keymap, saved.Macros); err != nil {
+			return err
+		}
+	}
+	if now.Colors == nil && saved.Colors == nil {
+		return nil
+	}
+
+	s, err := d.Settings(ctx)
+	if err != nil {
+		return err
+	}
+
+	return d.SetColors(ctx, saved.Colors[int(s.ColorSlot)])
 }
 
 func writeJSON(path string, v any) error {

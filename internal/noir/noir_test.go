@@ -118,17 +118,17 @@ func TestSettingsRejectBadValuesBeforeWriting(t *testing.T) {
 	}
 }
 
-func TestSecondProfileUsesItsOwnBlock(t *testing.T) {
+func TestSecondProfileUsesItsOwnMemory(t *testing.T) {
 	s := NewSim()
 	s.Config[0] = 1
-	copy(s.Config[56:], unhex(t, "01 06 03 00 00 00 aabbcc"))
+	copy(s.Config[64:], unhex(t, "01 06 03 00 00 00 aabbcc"))
 
 	d, err := Open(t.Context(), s)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	first := [56]byte(s.Config[:56])
+	first, keys := [64]byte(s.Config[:64]), s.Keys[0]
 	v, err := d.Settings(t.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -139,8 +139,21 @@ func TestSecondProfileUsesItsOwnBlock(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if s.Config[56+2] != 1 || [56]byte(s.Config[:56]) != first {
-		t.Errorf("config is % x", s.Config[:112])
+	if err := d.SetKeymap(t.Context(), map[int]string{63: "Esc"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.SetColors(t.Context(), map[int]RGB{0: {1, 2, 3}}); err != nil {
+		t.Fatal(err)
+	}
+
+	if s.Config[64+2] != 1 || [64]byte(s.Config[:64]) != first {
+		t.Errorf("config is % x", s.Config[:128])
+	}
+	if s.Keys[1] == keys || s.Keys[0] != keys {
+		t.Error("the keymap is not in the second profile")
+	}
+	if s.Colors[1][0] != 1 || s.Colors[0][0] != 0 {
+		t.Error("the colors are not in the second profile")
 	}
 }
 
@@ -180,8 +193,8 @@ func TestKeymapReplacesOnlyRequestedKeys(t *testing.T) {
 		copy(want[find(from):], unhex(t, to))
 	}
 
-	if s.Keys != want {
-		t.Errorf("got  % x\nwant % x", s.Keys, want)
+	if s.Keys[0] != want {
+		t.Errorf("got  % x\nwant % x", s.Keys[0], want)
 	}
 }
 
@@ -199,7 +212,7 @@ func TestKeyWritesAreRefused(t *testing.T) {
 		}
 	}
 
-	if s.Keys != s.factory {
+	if s.Keys[0] != s.factory {
 		t.Error("a refused keymap reached the keyboard")
 	}
 
@@ -212,22 +225,22 @@ func TestKeyWritesAreRefused(t *testing.T) {
 	if m := d.MissingKeys(); len(m) != 1 || m[0] != "CapsLock" {
 		t.Errorf("missing %v", m)
 	}
-	if d.SetKeymap(t.Context(), nil, nil) == nil || d.SetColors(t.Context(), 0, nil) == nil {
+	if d.SetKeymap(t.Context(), nil, nil) == nil || d.SetColors(t.Context(), nil) == nil {
 		t.Error("wrote to a keyboard with an unexpected key table")
 	}
 }
 
 func TestColorsGoToTheKeysLED(t *testing.T) {
 	s, d := openSim(t)
-	if err := d.SetColors(t.Context(), 2, map[int]RGB{0: {1, 2, 3}, 115: {4, 5, 6}}); err != nil {
+	if err := d.SetColors(t.Context(), map[int]RGB{0: {1, 2, 3}, 115: {4, 5, 6}}); err != nil {
 		t.Fatal(err)
 	}
 
-	var want [ColorSlots * 512]byte
-	copy(want[1024:], []byte{1, 2, 3})      // Esc is LED 0
-	copy(want[1024+81*3:], []byte{4, 5, 6}) // Right is LED 81, the last of 82
+	var want [384]byte
+	copy(want[0:], []byte{1, 2, 3})    // Esc is LED 0
+	copy(want[81*3:], []byte{4, 5, 6}) // Right is LED 81, the last of 82
 
-	if s.Colors != want {
+	if s.Colors[0] != want {
 		t.Error("colors are in the wrong place")
 	}
 }

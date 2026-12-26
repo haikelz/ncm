@@ -102,6 +102,32 @@ func TestFirstChangeMakesABackupThatRestores(t *testing.T) {
 	}
 }
 
+func TestChosenColorSetIsTheOneOnTheKeyboard(t *testing.T) {
+	a, sim := newSimApp(t, 0x0106)
+	show := func(slot uint8) {
+		must(t, a.UpdateSettings(t.Context(), func(s *noir.Settings) error {
+			s.ColorSlot = slot
+
+			return nil
+		}))
+	}
+
+	must(t, a.SetColors(t.Context(), 1, map[int]noir.RGB{0: {1, 1, 1}}))
+	must(t, a.SetColors(t.Context(), 4, map[int]noir.RGB{0: {4, 4, 4}}))
+	if sim.Colors[0][0] != 4 {
+		t.Errorf("after saving set 4 the keyboard has set %d", sim.Colors[0][0])
+	}
+
+	show(1)
+	if sim.Colors[0][0] != 1 {
+		t.Errorf("after choosing set 1 the keyboard has set %d", sim.Colors[0][0])
+	}
+
+	if a.SetColors(t.Context(), 5, nil) == nil || sim.Colors[0][0] != 1 {
+		t.Error("a set that does not exist reached the keyboard")
+	}
+}
+
 func TestMacroChangeKeepsKeysOnTheRightMacro(t *testing.T) {
 	a, sim := newSimApp(t, 0x0106)
 	x := noir.Macro{Name: "x"}
@@ -109,13 +135,13 @@ func TestMacroChangeKeepsKeysOnTheRightMacro(t *testing.T) {
 
 	must(t, a.SetMacros(t.Context(), []noir.Macro{x, y}, nil))
 	must(t, a.SetKeymap(t.Context(), map[int]string{1: "Macro:y"}))
-	if !strings.Contains(string(sim.Keys[:]), "\x70\x01\x00") {
+	if !strings.Contains(string(sim.Keys[0][:]), "\x70\x01\x00") {
 		t.Fatal("F1 does not run macro 1")
 	}
 
 	renamed := map[int]string{1: "Macro:z"}
 	must(t, a.SetMacros(t.Context(), []noir.Macro{{Name: "z"}}, renamed))
-	if !strings.Contains(string(sim.Keys[:]), "\x70\x00\x00") {
+	if !strings.Contains(string(sim.Keys[0][:]), "\x70\x00\x00") {
 		t.Error("F1 was not moved to macro 0")
 	}
 

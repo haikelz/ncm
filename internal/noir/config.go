@@ -9,7 +9,10 @@ import (
 	"time"
 )
 
-const configLen = 56
+const (
+	configLen    = 56
+	configStride = 64
+)
 
 // config is one profile's settings block as stored on the keyboard. Bytes NCM does not
 // understand keep the value they had when the block was read.
@@ -28,7 +31,7 @@ const (
 	cfgNKRO         = 0x14
 	cfgWinLock      = 0x15
 	cfgPolling      = 0x16
-	cfgColorSlot    = 0x19
+	cfgColorSlot    = 0x19 // the firmware ignores it; NCM remembers the chosen set here
 	cfgScreenMode   = 0x21
 	cfgScreenFrames = 0x22
 	cfgClock        = 0x23 // seconds, minutes, hours in BCD
