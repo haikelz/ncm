@@ -6,8 +6,9 @@
 
 ![The Lighting page, with every key painted in its own color](docs/images/lighting.png)
 
-Noir's own software for the Timeless82 runs only on Windows. NCM does the same job on Linux and macOS. It works
-without an account or an internet connection. NCM is an independent project and is not made by Noir.
+Noir's own software for the Timeless82 runs only on Windows. NCM does the same job on Linux and macOS, and adds lights
+that follow your computer, layers, and keys that change with the app you use. It works without an account or an internet
+connection. NCM is an independent project and is not made by Noir.
 
 - [Check that your keyboard fits](#check-that-your-keyboard-fits)
 - [What you can do](#what-you-can-do)
@@ -34,14 +35,15 @@ without an account or an internet connection. NCM is an independent project and 
 | --- | --- | --- |
 | Lighting | 20 effects, brightness, speed, direction and color | Yes, with one effect |
 | Lighting, Custom | A color for each key, in five sets | Not yet |
-| Lighting, Live lights | Keys that follow music, your screen, notifications, CPU load or the app in front | Only a 10-second test |
+| Lighting, Live lights | Keys that follow music, your screen, notifications, CPU load or the app in front | The keyboard accepts the colors; how they look is not confirmed |
 | Keys | What each key does, including shortcuts, media keys and macros | Not yet |
 | Rules (Linux) | Keys with a second job while held, layers, and different keys and lights for each app | Not yet |
 | Macros | Recorded key presses that one key plays back | Not yet |
 | Display | Your own picture, GIF or drawing | Yes |
 | Display, Live display | The song that plays, or a graph of CPU load | Not yet |
 | Display | The status screen and three built-in animations | Not yet |
-| Settings | Polling rate, N-key rollover, Windows key lock, WASD swap, clock, backups | Partly |
+| Settings | Polling rate, N-key rollover, Windows key lock, WASD swap, clock | Partly |
+| Settings, Backup | Saves and restores settings, keys, macros and key colors | Saving works; restoring keys, macros and colors is not tried yet |
 
 "Not yet" means that the feature works with NCM's simulated keyboard only. **The macOS app has been built but never
 run on a Mac.** On macOS, live lights and the live display can follow CPU load only, and there are no rules.
@@ -60,13 +62,15 @@ There is no ready-made download yet, so you build NCM once on your computer. You
    | Fedora | `sudo dnf install webkitgtk6.0` |
    | Arch Linux | `sudo pacman -S webkitgtk-6.0` |
 
-3. Open a terminal in the NCM folder and run:
+3. Open a terminal, download NCM and install it:
 
    ```sh
+   git clone https://github.com/haikelz/ncm.git
+   cd ncm
    make install
    ```
 
-4. Allow your user account to configure the keyboard:
+4. In the same folder, allow your user account to configure the keyboard:
 
    ```sh
    sudo install -m 644 packaging/linux/70-noir-timeless82.rules /etc/udev/rules.d/
@@ -81,13 +85,15 @@ There is no ready-made download yet, so you build NCM once on your computer. You
 > them. NCM discards them.
 
 To remove the app, run `make uninstall`. Your backups stay in `~/.config/ncm`. To remove the permission from step 4,
-delete `/etc/udev/rules.d/70-noir-timeless82.rules`.
+delete `/etc/udev/rules.d/70-noir-timeless82.rules`. If you installed the GNOME extension, remove it with
+`gnome-extensions uninstall ncm-focus@haikelz.github.io`.
 
 ## Install on macOS
 
 1. Install [Go](https://go.dev/dl/) 1.27.3 or later, Apple's Command Line Tools (`xcode-select --install`), and
    [`rcodesign`](https://github.com/indygreg/apple-platform-rs/releases), which signs the app.
-2. Open a terminal in the NCM folder and run `make macos`. The same command also works on Linux, if `zip` is installed.
+2. Open a terminal, download NCM with `git clone https://github.com/haikelz/ncm.git`, open the folder with `cd ncm` and
+   run `make macos`. The same command also works on Linux, if `zip` is installed.
 3. Unzip `dist/NCM-macos.zip` and move `NCM.app` to Applications.
 4. Open NCM. macOS blocks it the first time, because it has no Apple certificate. Go to System Settings, Privacy &
    Security, and choose **Open Anyway**.
@@ -106,18 +112,33 @@ before that.
 Open **Lighting**, pick an effect and press **Apply lighting**. To color keys one by one, pick **Custom**, choose a
 color, click the keys above, then press **Save and show colors**.
 
+You can prepare five color sets. NCM keeps them on your computer, because the keyboard has room for one. When you choose
+another **Color set** and press **Apply lighting**, NCM sends that set to the keyboard.
+
 ### Make the lights follow your computer
+
+![The Live lights choices, with Music selected](docs/images/live-lights.png)
 
 Under **Live lights** on the same page, choose what the keys follow and press **Apply live lights**. Your saved
 lighting comes back when you choose **Off** or close NCM.
 
 | Choice | What the keys do | What it needs |
 | --- | --- | --- |
-| Music | Show bars that follow the sound, low notes on the left | `parec`, from the package `pulseaudio-utils` or `libpulse` |
-| Screen | Take the colors of your screen. Your desktop asks which screen to share. | GStreamer with its PipeWire plugin |
+| Music | Show bars that follow the sound, low notes on the left | The packages below |
+| Screen | Take the colors of your screen. Your desktop asks which screen to share. | The packages below |
 | Notifications | Flash when a notification arrives | Nothing |
 | CPU load | Fill from the left, from green to red | Nothing |
-| App colors | Show the color set you chose for the app in front | A rule for the app, see [Change keys with rules](#change-keys-with-rules) |
+| App colors | Show the color set you chose for the app in front | The [setup for apps](#change-keys-and-lights-for-each-app) |
+
+Many systems already have the packages for Music and Screen. If NCM asks for them, install them:
+
+| System | For Music | For Screen |
+| --- | --- | --- |
+| Debian, Ubuntu | `pulseaudio-utils` | `gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-pipewire` |
+| Fedora | `pulseaudio-utils` | `gstreamer1 gstreamer1-plugins-base pipewire-gstreamer` |
+| Arch Linux | `libpulse` | `gstreamer gst-plugins-base gst-plugin-pipewire` |
+
+On macOS, only CPU load is available.
 
 ### Change what a key does
 
@@ -136,11 +157,17 @@ keep working.
 
 ### Change keys with rules
 
+![The Rules page, with Caps Lock as Esc and Ctrl, and Space as a layer of arrow keys](docs/images/rules.png)
+
 Rules do what the keyboard cannot do itself. For example, Caps Lock can be Esc when you tap it and Ctrl when you hold
 it, or Space can turn H, J, K and L into arrow keys while you hold it. Rules work on Linux, through the cable, while
 NCM is open.
 
-1. Give NCM access to the keys you type, once:
+> [!WARNING]
+> After step 1, any program you run can read everything you type on this keyboard, and can type for you. Skip rules for
+> keys if you do not want that. Everything else in NCM works without step 1.
+
+1. In the NCM folder, give NCM access to the keys you type. You do this once:
 
    ```sh
    sudo install -m 644 packaging/linux/71-noir-timeless82-keys.rules /etc/udev/rules.d/
@@ -151,15 +178,26 @@ NCM is open.
 
    Then unplug the keyboard's cable and plug it back in.
 2. Open **Rules**, press **Add a held key** and choose what the key does when tapped and when held.
-3. Press **Turn key rules on**. NCM turns them on again each time you open it, until you turn them off.
+3. Press **Turn key rules on**, which also saves them. NCM turns them on again each time you open it, until you turn
+   them off.
 
-To change keys or lights for one app, press **Install the GNOME extension** first, then log out and in again. This part
-works on the GNOME desktop only. For the lights, also choose **App colors** under Live lights.
+A key counts as held after 0.2 seconds, or sooner if you press and release another key meanwhile.
 
-> [!WARNING]
-> After step 1, any program you run can read everything you type on this keyboard, and can type for you. Skip this step
-> if you do not want that. Everything else in NCM works without it. To undo it, delete
-> `/etc/udev/rules.d/71-noir-timeless82-keys.rules` and restart the computer.
+To undo step 1, delete `/etc/udev/rules.d/71-noir-timeless82-keys.rules` and restart the computer.
+
+### Change keys and lights for each app
+
+This works on the GNOME desktop only, version 46 to 51. GNOME does not tell programs which app is in front, so NCM
+adds a small extension that does.
+
+1. Open **Rules** and press **Install the GNOME extension**. Then log out and in again.
+2. Press **Add an app** and choose an open app from the list.
+3. Choose a color set for it under **Lights**, or press **Add a key** to change what a key does.
+4. Press **Save rules**.
+5. For lights, open **Lighting**, choose **App colors** under Live lights and press **Apply live lights**. For keys,
+   follow [Change keys with rules](#change-keys-with-rules) from step 1.
+
+Only keys need the permission described there. Lights work without it.
 
 ### Record a macro
 
@@ -191,7 +229,8 @@ Under **Live display** on the Display page, choose **Song title** or **CPU graph
 It replaces your pictures on the keyboard. When you turn it off, the last picture stays.
 
 Each new picture wears the keyboard's storage a little. NCM therefore changes the display at most 100 times a day, and
-draws the graph every 10 minutes. Titles in right-to-left scripts, such as Arabic, are not drawn correctly.
+draws the graph every 10 minutes. The song title works on Linux only. Titles in right-to-left scripts, such as Arabic,
+are not drawn correctly.
 
 ### Change other settings
 
@@ -221,6 +260,9 @@ draws the graph every 10 minutes. Titles in right-to-left scripts, such as Arabi
 | "NCM has no permission to open the keyboard" (Linux) | Do steps 4 and 5 of [Install on Linux](#install-on-linux). |
 | "macOS blocks NCM from the keyboard" | Allow NCM under Input Monitoring, then quit and reopen it. |
 | "NCM has no permission to change typed keys" | Do step 1 of [Change keys with rules](#change-keys-with-rules). |
+| "Another program already changes this keyboard's keys" | Close other key remappers, such as keyd, kanata or Input Remapper. |
+| "NCM cannot see which app is in front" | Follow the [setup for apps](#change-keys-and-lights-for-each-app). Log out and in after you install the extension. |
+| "The display changed 100 times today" | Wait until tomorrow. You can still send your own pictures. |
 | "Another NCM is using the keyboard" | Wait a few seconds and try again. If it stays, close other NCM windows and stop `ncm serve`. |
 | "The keyboard did not answer" | Unplug the cable, plug it back in and try again. |
 | "NCM only reads from this keyboard" | Your firmware is not 1.06. NCM changes nothing, to protect the keyboard. |
@@ -249,14 +291,14 @@ NCM itself does not do these:
 | `ncm probe` | Shows what the keyboard reports |
 | `ncm serve` | Opens the same pages in a browser, at http://127.0.0.1:8282 |
 | `ncm light --mode Normal --color '#ff0000' --rainbow=false` | Changes the lights |
-| `ncm live music` | Makes the lights follow something until you press Ctrl+C |
-| `ncm live --display song` | Does the same for the display |
+| `ncm live music` | Makes the lights follow `music`, `screen`, `notifications` or `cpu` until you press Ctrl+C |
+| `ncm live --display song` | Makes the display follow `song` or `cpu` |
 | `ncm rules` | Turns your saved key rules on until you press Ctrl+C |
 | `ncm set --polling 1000 --screen Status` | Changes settings or the display's screen |
 | `ncm keys CapsLock=Esc` | Replaces the whole keymap |
 | `ncm screen picture.png` | Sends a picture or GIF to the display |
 | `ncm clock` | Sets the display's clock |
-| `ncm backup`, `ncm restore FILE` | Saves or restores the settings |
+| `ncm backup`, `ncm restore FILE` | Saves or restores settings, keys, macros and key colors |
 | `ncm help` | Lists every command and option |
 
 ## Develop NCM
