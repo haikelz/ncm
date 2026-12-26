@@ -62,14 +62,14 @@ which it answers with an error. Rows without an app function come from the firmw
 | `05` | `47fa80` | Read settings | yes |
 | `06` | `47f800` | Write settings | yes |
 | `07` | `47eac0` | Read the key table | yes |
-| `08` | | Read the keymap that `09` writes | no |
+| `08` | | Read the keymap that `09` writes | yes, not tried on hardware |
 | `09` | `47e330` | Write the key table | yes |
-| `0a` | | Read the per-key colors that `0b` writes; not tried | no |
+| `0a` | | Read the per-key colors that `0b` writes | yes, not tried on hardware |
 | `0b` | `47f2a0` | Write a per-key color set | yes |
 | `0d` | | Clears held keys | no |
 | `12` | `47f540` | Stream live key colors | no |
 | `13` | | Ends live key colors | no |
-| `14` | | Read the macros that `15` writes; not tried | no |
+| `14` | | Read the macros that `15` writes | yes, not tried on hardware |
 | `15` | `47e5f0` | Write macros | yes |
 | `17` | `47e880` | Called only from mouse code; this keyboard rejects it | no |
 | `1a` | `47fd10` | Read the battery | yes |
@@ -86,7 +86,7 @@ memory size in blocks of 128 bytes.
 Battery replies hold the percentage in byte 0 and the power state in byte 1, where 1 means charging
 (app: `436ce0`). A real keyboard answered `4f 01 00 00 00 00`.
 
-NCM does not use the read commands `08`, `0a` and `14` yet, so it records what it writes.
+NCM reads `08`, `0a` and `14` for each backup, so a backup also holds what another program wrote.
 
 Command `07` returns the factory key table and not the current one (firmware: it reads the table that a
 factory reset copies from, and nothing writes to that table). NCM depends on this: it finds each key's
@@ -191,6 +191,6 @@ changed firmware, which NCM does not do.
 ## What to check next on hardware
 
 1. Each lighting effect, speed and direction looks as its name says.
-2. Commands `08`, `0a` and `14` return what was written, so that backups can include it.
+2. Commands `08`, `0a` and `14` return what was written. Every backup depends on them.
 3. Per-key colors and macros appear as sent.
 4. N-key rollover on and off match what the keyboard does.

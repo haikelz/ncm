@@ -102,6 +102,32 @@ func TestFirstChangeMakesABackupThatRestores(t *testing.T) {
 	}
 }
 
+func TestBackupHoldsWhatAnotherProgramWrote(t *testing.T) {
+	a, sim := newSimApp(t, 0x0106)
+	copy(sim.Keys[0][:], []byte{0x20, 0, 0x04}) // the first key types A
+	copy(sim.Colors[0][3:], []byte{7, 8, 9})
+	copy(sim.Macros[:], []byte{0xaa, 0x55, 0x10})
+	sim.Macros[len(sim.Macros)-1] = 0x42
+	keys, colors, macros := sim.Keys, sim.Colors, sim.Macros
+
+	path, err := a.Backup(t.Context())
+	must(t, err)
+	must(t, a.SetMacros(t.Context(), []noir.Macro{{Name: "m"}}, nil))
+	must(t, a.SetKeymap(t.Context(), map[int]string{1: "Macro:m"}))
+	must(t, a.SetColors(t.Context(), 3, map[int]noir.RGB{0: {1, 2, 3}}))
+	if sim.Keys == keys || sim.Colors == colors || sim.Macros == macros {
+		t.Fatal("the changes did not reach the keyboard")
+	}
+
+	b, err := os.ReadFile(path)
+	must(t, err)
+	must(t, a.Restore(t.Context(), b))
+
+	if sim.Keys != keys || sim.Colors != colors || sim.Macros != macros {
+		t.Error("the restore did not bring back what the other program wrote")
+	}
+}
+
 func TestChosenColorSetIsTheOneOnTheKeyboard(t *testing.T) {
 	a, sim := newSimApp(t, 0x0106)
 	show := func(slot uint8) {

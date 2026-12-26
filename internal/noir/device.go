@@ -322,6 +322,73 @@ func (d *Device) writeColors(ctx context.Context, buf []byte) error {
 	return nil
 }
 
+// Memory is the active profile's keymap and key colors, and the macros, as the keyboard stores
+// them. It also holds what other programs wrote.
+type Memory struct {
+	Keymap []byte `json:"keymap"`
+	Colors []byte `json:"colors"`
+	Macros []byte `json:"macros"`
+}
+
+func (d *Device) ReadMemory(ctx context.Context) (Memory, error) {
+	var m Memory
+	size := d.keyCount() * 3
+
+	for _, part := range []struct {
+		name   string
+		cmd    command
+		offset int
+		size   int
+		into   *[]byte
+	}{
+		{name: "keymap", cmd: cmdReadKeys, offset: d.profile * tableLen, size: size, into: &m.Keymap},
+		{name: "colors", cmd: cmdReadColors, offset: d.profile * tableLen, size: size, into: &m.Colors},
+		{name: "macros", cmd: cmdReadMacros, size: d.MacroCapacity(), into: &m.Macros},
+	} {
+		b, err := d.c.read(ctx, part.cmd, part.offset, part.size)
+		if err != nil {
+			return Memory{}, fmt.Errorf("read %s: %w", part.name, err)
+		}
+
+		*part.into = b
+	}
+
+	return m, nil
+}
+
+// CheckMemory reports why this keyboard cannot take m.
+func (d *Device) CheckMemory(m Memory) error {
+	size := d.keyCount() * 3
+	if len(m.Keymap) != size || len(m.Colors) != size || len(m.Macros) != d.MacroCapacity() {
+		return Refuse("the backup's keys, colors or macros do not fit this keyboard")
+	}
+
+	fn := d.slots[keyFn].position * 3
+	if !slices.Equal(m.Keymap[fn:fn+3], d.factory[fn:fn+3]) {
+		return Refuse("the backup changes the Fn key, whose shortcuts are the way back without NCM")
+	}
+
+	return nil
+}
+
+func (d *Device) RestoreMemory(ctx context.Context, m Memory) error {
+	if err := d.checkKeys(); err != nil {
+		return err
+	}
+	if err := d.CheckMemory(m); err != nil {
+		return err
+	}
+
+	if err := d.writeMacros(ctx, m.Macros); err != nil {
+		return err
+	}
+	if err := d.writeKeymap(ctx, m.Keymap); err != nil {
+		return err
+	}
+
+	return d.writeColors(ctx, m.Colors)
+}
+
 // SetScreen uploads frames and shows them.
 func (d *Device) SetScreen(
 	ctx context.Context,

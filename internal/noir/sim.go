@@ -113,6 +113,12 @@ func (s *Sim) run(
 		return load(s.Config[:])
 	case cmdReadFactory:
 		return load(s.factory[:])
+	case cmdReadKeys:
+		return load(table(&s.Keys))
+	case cmdReadColors:
+		return load(table(&s.Colors))
+	case cmdReadMacros:
+		return load(s.Macros[:])
 	case cmdReadLEDs:
 		return load(s.leds[:])
 	case cmdBattery:

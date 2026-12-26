@@ -36,11 +36,13 @@ type State struct {
 	Colors  map[int]map[int]noir.RGB `json:"colors,omitempty"`
 }
 
+// Backup has no Memory when an NCM that could not read it back saved the file.
 type Backup struct {
-	Created time.Time `json:"created"`
-	Version uint16    `json:"version"`
-	Raw     noir.Raw  `json:"raw"`
-	State   State     `json:"state"`
+	Created time.Time    `json:"created"`
+	Version uint16       `json:"version"`
+	Raw     noir.Raw     `json:"raw"`
+	Memory  *noir.Memory `json:"memory,omitempty"`
+	State   State        `json:"state"`
 }
 
 type Status struct {
@@ -197,7 +199,7 @@ func (a *App) write(
 		next.Factory = raw.Factory
 
 		if !a.backedUp {
-			if _, err := a.saveBackup(raw); err != nil {
+			if _, err := a.saveBackup(ctx, d, raw); err != nil {
 				return fmt.Errorf("%w: %w", ErrBackup, err)
 			}
 			a.backedUp = true
@@ -385,7 +387,8 @@ func (a *App) SetScreen(
 	})
 }
 
-// Backup saves what can be read from the keyboard, plus NCM's own record, and returns the path.
+// Backup saves the keyboard's settings, keys, macros and colors, plus NCM's own record, and
+// returns the path.
 func (a *App) Backup(ctx context.Context) (string, error) {
 	var path string
 
@@ -395,7 +398,7 @@ func (a *App) Backup(ctx context.Context) (string, error) {
 			return err
 		}
 
-		path, err = a.saveBackup(raw)
+		path, err = a.saveBackup(ctx, d, raw)
 
 		return err
 	})
@@ -403,13 +406,23 @@ func (a *App) Backup(ctx context.Context) (string, error) {
 	return path, err
 }
 
-func (a *App) saveBackup(raw noir.Raw) (string, error) {
+func (a *App) saveBackup(
+	ctx context.Context,
+	d *noir.Device,
+	raw noir.Raw,
+) (string, error) {
+	memory, err := d.ReadMemory(ctx)
+	if err != nil {
+		return "", err
+	}
+
 	now := time.Now()
 	path := filepath.Join(a.dir, "backups", now.Format("2006-01-02T15-04-05.000")+".json")
 	backup := Backup{
 		Created: now,
 		Version: a.info.Version,
 		Raw:     raw,
+		Memory:  &memory,
 		State:   a.state,
 	}
 
@@ -433,12 +446,21 @@ func (a *App) Restore(ctx context.Context, data []byte) error {
 		if err := noir.CheckKeymap(b.State.Keymap, b.State.Macros); err != nil {
 			return err
 		}
+		if b.Memory != nil {
+			if err := d.CheckMemory(*b.Memory); err != nil {
+				return err
+			}
+		}
 
 		if err := d.RestoreConfig(ctx, b.Raw.Profile, b.Raw.Config); err != nil {
 			return err
 		}
 
-		if err := restoreRecord(ctx, d, *next, b.State); err != nil {
+		if b.Memory != nil {
+			if err := d.RestoreMemory(ctx, *b.Memory); err != nil {
+				return err
+			}
+		} else if err := restoreRecord(ctx, d, *next, b.State); err != nil {
 			return err
 		}
 		next.Macros = b.State.Macros
@@ -449,8 +471,8 @@ func (a *App) Restore(ctx context.Context, data []byte) error {
 	})
 }
 
-// restoreRecord writes what NCM recorded. It leaves alone what neither record mentions,
-// because another program may have written it.
+// restoreRecord writes what NCM recorded, for a backup without the keyboard's own memory. It
+// leaves alone what neither record mentions, because another program may have written it.
 func restoreRecord(
 	ctx context.Context,
 	d *noir.Device,
