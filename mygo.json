@@ -1,0 +1,21 @@
+{
+  "name": "NCM",
+  "slug": "ncm-desktop",
+  "identifier": "io.github.haikelz.ncm",
+  "version": "0.1.0",
+  "icon": "packaging/icon.png",
+  "main": "./desktop",
+  "out": "dist",
+  "macos": {
+    "signCommand": "rcodesign sign %1",
+    "infoPlist": {
+      "NSAppTransportSecurity": { "NSAllowsLocalNetworking": true }
+    }
+  },
+  "linux": {
+    "comment": "Keyboard lighting, keys, macros and display of the Noir Timeless82",
+    "categories": ["Settings", "HardwareSettings"],
+    "command": "ncm-desktop",
+    "formats": []
+  }
+}
