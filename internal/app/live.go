@@ -26,18 +26,18 @@ type liveRun struct {
 }
 
 type LiveStatus struct {
-	Sources []live.Source `json:"sources"`
-	Running string        `json:"running"`
-	Problem string        `json:"problem"`
+	Sources []live.Info `json:"sources"`
+	Running string      `json:"running"`
+	Problem string      `json:"problem"`
 }
 
 func (a *App) Live() LiveStatus {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
-	s := LiveStatus{
-		Sources: live.Sources,
-		Problem: a.liveProblem,
+	s := LiveStatus{Problem: a.liveProblem}
+	for _, source := range live.Sources {
+		s.Sources = append(s.Sources, source.Info)
 	}
 	if a.live != nil {
 		s.Running = a.live.source.ID

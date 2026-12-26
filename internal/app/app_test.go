@@ -258,6 +258,37 @@ func TestLiveLightsNeedTestedFirmware(t *testing.T) {
 	}
 }
 
+func TestLiveDisplayStopsAtTheDailyLimit(t *testing.T) {
+	a, sim := newSimApp(t, 0x0106)
+	for range 100 {
+		must(t, a.updateDisplay(t.Context(), noir.Frame{1}))
+	}
+
+	// The count must survive a restart.
+	a = New(a.dir, a.connect)
+	if a.updateDisplay(t.Context(), noir.Frame{2}) == nil || sim.Screen[0] != 1 {
+		t.Error("update 101 of the day reached the keyboard")
+	}
+
+	must(t, a.SetScreen(t.Context(), []noir.Frame{{3}}, 100))
+	if sim.Screen[0] != 3 {
+		t.Error("the limit also blocks a picture the person sends")
+	}
+}
+
+func TestOwnPictureEndsTheLiveDisplay(t *testing.T) {
+	a, _ := newSimApp(t, 0x0106)
+	must(t, a.StartDisplay(t.Context(), "cpu"))
+	if a.Display().Running != "cpu" {
+		t.Fatal("the live display is not running")
+	}
+
+	must(t, a.SetScreen(t.Context(), []noir.Frame{{3}}, 100))
+	if got := a.Display(); got.Running != "" || got.Problem != "" {
+		t.Errorf("the live display is %+v", got)
+	}
+}
+
 func TestServerRejectsOtherSites(t *testing.T) {
 	a, sim := newSimApp(t, 0x0106)
 	before := sim.Config

@@ -12,13 +12,17 @@ import (
 // Show takes one color for each key in noir.Keys. Nil gives the keys back to the saved effect.
 type Show func(colors []noir.RGB)
 
-// Source calls show until ctx ends or it cannot continue.
-type Source struct {
+// Info describes something that lights or the display can follow.
+type Info struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	Help string `json:"help"`
+}
 
-	Run func(ctx context.Context, show Show) error `json:"-"`
+// Source calls show until ctx ends or it cannot continue.
+type Source struct {
+	Info
+	Run func(ctx context.Context, show Show) error
 }
 
 func Find(id string) (Source, bool) {
@@ -66,6 +70,19 @@ const (
 	loadEvery = 500 * time.Millisecond
 	dim       = 0.06
 )
+
+var cpuSource = Source{
+	Info: Info{
+		ID:   "cpu",
+		Name: "CPU load",
+		Help: "Keys fill from the left as your computer works harder.",
+	},
+	Run: cpu,
+}
+
+func cpu(ctx context.Context, show Show) error {
+	return watchLoad(ctx, func(load float64) { show(loadColors(load)) })
+}
 
 // loadColors fills the keys from the left, from green to red.
 func loadColors(load float64) []noir.RGB {

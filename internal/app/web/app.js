@@ -117,8 +117,6 @@ function readForm(form) {
   return out;
 }
 
-const readChoices = (form) => Object.fromEntries(new FormData(form));
-
 // Board
 
 const slot = () => $("light-form").elements.colorSlot.value || "0";
@@ -193,40 +191,42 @@ $("save-colors").onclick = () =>
     await api("PUT", "settings", readForm($("light-form")));
   });
 
-// Live lights
+// Live lights and live display
 
-let live;
-let liveTimer;
-function drawLive() {
-  const source = live.sources.find((s) => s.id === live.running);
-  $("live-state").textContent = source ? `${source.name} controls the lights now.` : live.problem;
-}
-function showLiveHelp() {
-  const chosen = $("live-form").elements.source.value;
-  $("live-help").textContent = live.sources.find((s) => s.id === chosen)?.help ?? "";
-}
-async function watchLive() {
-  clearTimeout(liveTimer);
-  const was = live.running;
-  try {
-    live = await api("GET", "live");
-  } catch (e) {
-    live = { ...live, running: "", problem: e.message };
-  }
-  if (was !== live.running) $("live-form").elements.source.value = live.running;
-  drawLive();
-  showLiveHelp();
-  if (live.running) liveTimer = setTimeout(watchLive, 2000);
-}
-$("live-form").addEventListener("input", showLiveHelp);
-$("live-form").addEventListener("submit", (e) => {
-  e.preventDefault();
-  const { source } = readChoices(e.target);
-  change(source ? "Live lights are on." : "Your saved lighting is back.", async () => {
-    live = await api("PUT", "live", { source });
-    watchLive();
+async function setUpLive(form, path, controls, started, stopped) {
+  const off = "off";
+  const part = (name) => form.querySelector("." + name);
+  let live = await api("GET", path);
+  let timer;
+
+  const showHelp = () => {
+    const chosen = form.elements.source.value;
+    part("help").textContent = live.sources.find((s) => s.id === chosen)?.help ?? "";
+  };
+  const show = (now) => {
+    if (now.running !== live.running) form.elements.source.value = now.running || off;
+    live = now;
+    const source = live.sources.find((s) => s.id === live.running);
+    part("state").textContent = source ? `${source.name} controls the ${controls} now.` : live.problem;
+    showHelp();
+    clearTimeout(timer);
+    if (live.running) timer = setTimeout(watch, 2000);
+  };
+  const watch = async () =>
+    show(await api("GET", path).catch((e) => ({ ...live, running: "", problem: e.message })));
+
+  part("sources").append(...chips("source", [{ id: off, name: "Off" }, ...live.sources]));
+  form.elements.source.value = live.running || off;
+  show(live);
+  form.addEventListener("input", showHelp);
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const chosen = form.elements.source.value;
+    const source = chosen === off ? "" : chosen;
+    change(source ? started : stopped, async () => show(await api("PUT", path, { source })));
   });
-});
+  return watch;
+}
 
 // Keys
 
@@ -744,6 +744,7 @@ $("screen-form").addEventListener("submit", (e) => {
       frames: frames.map((f) => btoa(String.fromCharCode(...f))),
       frameMs: Number(e.target.elements.frameMs.value),
     });
+    watchDisplay();
     $("show-form").elements.screen.value = catalog.screens.at(-1).id;
   });
 });
@@ -890,10 +891,14 @@ const chips = (name, list) =>
   );
 $("modes").append(...chips("mode", catalog.modes));
 $("screens").append(...chips("screen", catalog.screens));
-live = await api("GET", "live");
-$("live-sources").append(...chips("source", [{ id: "", name: "Off" }, ...live.sources]));
-$("live-form").elements.source.value = live.running;
-watchLive();
+await setUpLive($("live-form"), "live", "lights", "Live lights are on.", "Your saved lighting is back.");
+const watchDisplay = await setUpLive(
+  $("live-display-form"),
+  "live-display",
+  "display",
+  "The live display is on.",
+  "The live display is off. The last picture stays.",
+);
 $("light-form").elements.colorSlot.append(
   ...Array.from({ length: catalog.colorSlots }, (_, i) => option(i, i + 1)),
 );

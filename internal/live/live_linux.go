@@ -16,13 +16,35 @@ import (
 )
 
 var Sources = []Source{
-	{ID: "music", Name: "Music", Help: "Bars follow the sound your computer plays.", Run: music},
-	{ID: "screen", Name: "Screen", Help: "Keys take the colors of your screen. Your desktop asks which screen to share.", Run: screen},
-	{ID: "notifications", Name: "Notifications", Help: "Keys flash when a notification arrives. Your normal lighting stays on in between.", Run: notifications},
-	{ID: "cpu", Name: "CPU load", Help: "Keys fill from the left as your computer works harder.", Run: cpu},
+	{
+		Info: Info{
+			ID:   "music",
+			Name: "Music",
+			Help: "Bars follow the sound your computer plays.",
+		},
+		Run: music,
+	},
+	{
+		Info: Info{
+			ID:   "screen",
+			Name: "Screen",
+			Help: "Keys take the colors of your screen. Your desktop asks which screen to share.",
+		},
+		Run: screen,
+	},
+	{
+		Info: Info{
+			ID:   "notifications",
+			Name: "Notifications",
+			Help: "Keys flash when a notification arrives. Your normal lighting stays on in between.",
+		},
+		Run: notifications,
+	},
+	cpuSource,
 }
 
-func cpu(ctx context.Context, show Show) error {
+// watchLoad reports the share of CPU time in use, from 0 to 1.
+func watchLoad(ctx context.Context, report func(load float64)) error {
 	tick := time.NewTicker(loadEvery)
 	defer tick.Stop()
 
@@ -33,7 +55,7 @@ func cpu(ctx context.Context, show Show) error {
 			return err
 		}
 		if t > total {
-			show(loadColors(float64(b-busy) / float64(t-total)))
+			report(float64(b-busy) / float64(t-total))
 		}
 		busy, total = b, t
 

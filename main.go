@@ -24,7 +24,7 @@ Usage:
   ncm serve [--addr 127.0.0.1:8282] [--sim]   open the web interface
   ncm probe                                   print what the keyboard reports; changes nothing
   ncm light [--mode Normal] [--color #ff0000] [--brightness 0-4] [--speed 0-4] [--rainbow=false]
-  ncm live [--sim] SOURCE                     let the lights follow something until Ctrl+C
+  ncm live [--sim] [--display] SOURCE         let the lights or the display follow something until Ctrl+C
   ncm set [--polling 1000] [--nkro=true] [--winlock=false] [--swap-wasd=false]
           [--screen Status|Rocket|Timeless82|Turntable|Pictures]
   ncm keys [CapsLock=Esc F1=LCtrl+C ...]      replace the keymap; no arguments resets every key
@@ -184,16 +184,24 @@ func liveLights(
 	args []string,
 ) error {
 	sim := fl.Bool("sim", false, "use a simulated keyboard")
+	display := fl.Bool("display", false, "follow on the display instead of the lights")
 	if err := fl.Parse(args); err != nil {
 		return err
 	}
 	if fl.NArg() != 1 {
-		var names []string
+		var lights, displays []string
 		for _, s := range live.Sources {
-			names = append(names, s.ID)
+			lights = append(lights, s.ID)
+		}
+		for _, d := range live.Displays {
+			displays = append(displays, d.ID)
 		}
 
-		return fmt.Errorf("usage: ncm live SOURCE, where SOURCE is one of: %s", strings.Join(names, ", "))
+		return fmt.Errorf(
+			"usage: ncm live SOURCE for lights (%s), or ncm live --display SOURCE (%s)",
+			strings.Join(lights, ", "),
+			strings.Join(displays, ", "),
+		)
 	}
 
 	if *sim {
@@ -202,6 +210,10 @@ func liveLights(
 		if err != nil {
 			return err
 		}
+	}
+
+	if *display {
+		return a.RunDisplay(ctx, fl.Arg(0))
 	}
 
 	return a.RunLive(ctx, fl.Arg(0))

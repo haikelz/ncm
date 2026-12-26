@@ -38,6 +38,20 @@ func (f *Frame) At(x, y int) bool {
 	return f[x*8+y/8]&(0x80>>(y%8)) != 0
 }
 
+// FrameFrom takes a picture of the display's size and lights its brighter half.
+func FrameFrom(img *image.Gray) Frame {
+	var f Frame
+	for y := range ScreenH {
+		for x := range ScreenW {
+			if img.GrayAt(x, y).Y >= 128 {
+				f.Set(x, y)
+			}
+		}
+	}
+
+	return f
+}
+
 // Fit says how a picture that is not twice as wide as it is high gets the display's shape.
 type Fit string
 

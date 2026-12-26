@@ -11,11 +11,12 @@ import (
 
 // Sources has no music, screen or notifications, because macOS gives those only to apps built
 // with its own frameworks.
-var Sources = []Source{
-	{ID: "cpu", Name: "CPU load", Help: "Keys fill from the left as your computer works harder.", Run: cpu},
-}
+var Sources = []Source{cpuSource}
 
-func cpu(ctx context.Context, show Show) error {
+var Displays = []Display{cpuDisplay}
+
+// watchLoad reports the share of CPU time in use, from 0 to 1.
+func watchLoad(ctx context.Context, report func(load float64)) error {
 	cmd := exec.CommandContext(ctx, "top", "-l", "0", "-n", "0", "-s", "1")
 	out, err := cmd.StdoutPipe()
 	if err != nil {
@@ -28,7 +29,7 @@ func cpu(ctx context.Context, show Show) error {
 	lines := bufio.NewScanner(out)
 	for lines.Scan() {
 		if load, ok := parseLoad(lines.Text()); ok {
-			show(loadColors(load))
+			report(load)
 		}
 	}
 

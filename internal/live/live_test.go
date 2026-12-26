@@ -4,9 +4,13 @@ import (
 	"bytes"
 	"encoding/binary"
 	"math"
+	"slices"
 	"testing"
+	"time"
 
 	"ncm/internal/noir"
+
+	"golang.org/x/image/font/basicfont"
 )
 
 // litKeys plays a tone to followSound and returns the average position of the lit keys, from 0
@@ -77,5 +81,39 @@ func TestLoadFillsFromTheLeft(t *testing.T) {
 	esc, right := half[0], half[len(half)-1]
 	if esc[1] < 200 || right[1] > 20 || right[0] > 20 {
 		t.Errorf("at half load Esc is %v and Right is %v", esc, right)
+	}
+}
+
+func TestWrap(t *testing.T) {
+	for _, c := range []struct {
+		text  string
+		lines int
+		want  []string
+	}{
+		{text: "Short", lines: 2, want: []string{"Short"}},
+		{text: "Eighteen chars fit", lines: 2, want: []string{"Eighteen chars fit"}},
+		{text: "Nineteen chars wrap", lines: 2, want: []string{"Nineteen chars", "wrap"}},
+		{text: "abcdefghijklmnopqrstuvwx", lines: 2, want: []string{"abcdefghijklmnopqr", "stuvwx"}},
+		{text: "One two three four five six seven", lines: 1, want: []string{"One two three f..."}},
+		{text: "  ", lines: 2, want: nil},
+	} {
+		if got := wrap(basicfont.Face7x13, c.text, c.lines); !slices.Equal(got, c.want) {
+			t.Errorf("%q in %d lines is %q, want %q", c.text, c.lines, got, c.want)
+		}
+	}
+}
+
+func TestGraphMovesOneColumnAtATime(t *testing.T) {
+	start := time.Unix(0, 0)
+	column := time.Hour / 128
+
+	var g graph
+	g.add(start, 1)
+	g.add(start.Add(column/2), 0)
+	g.add(start.Add(column), 0.25)
+	g.add(start.Add(3*column), 0.75)
+
+	if got := g.columns[123:]; !slices.Equal(got, []float64{0, 0.5, 0.25, 0.25, 0.75}) {
+		t.Errorf("the last columns are %v", got)
 	}
 }

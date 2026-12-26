@@ -34,6 +34,9 @@ type State struct {
 	Keymap  map[int]string           `json:"keymap,omitempty"`
 	Macros  []noir.Macro             `json:"macros,omitempty"`
 	Colors  map[int]map[int]noir.RGB `json:"colors,omitempty"`
+
+	DisplayDay     string `json:"displayDay,omitempty"`
+	DisplayUpdates int    `json:"displayUpdates,omitempty"`
 }
 
 // Backup has no Memory when an NCM that could not read it back saved the file.
@@ -96,6 +99,9 @@ type App struct {
 	backedUp    bool
 	live        *liveRun
 	liveProblem string
+
+	display        *displayRun
+	displayProblem string
 }
 
 // Default returns the app for the real keyboard, or for a simulated one with a throwaway record.
@@ -392,11 +398,14 @@ func (a *App) SetColors(
 	})
 }
 
+// SetScreen sends pictures. It ends a live display, which would soon replace them.
 func (a *App) SetScreen(
 	ctx context.Context,
 	frames []noir.Frame,
 	frameMS int,
 ) error {
+	a.StopDisplay()
+
 	return a.write(ctx, func(ctx context.Context, d *noir.Device, _ *State) error {
 		return d.SetScreen(ctx, frames, frameMS)
 	})

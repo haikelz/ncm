@@ -69,9 +69,9 @@
               The keys follow your computer while NCM is open. Your saved lighting comes back when you turn
               this off.
             </p>
-            <div id="live-sources" class="chips" role="radiogroup" aria-labelledby="live-title"></div>
-            <p class="quiet" id="live-help"></p>
-            <p id="live-state" role="status"></p>
+            <div class="chips sources" role="radiogroup" aria-labelledby="live-title"></div>
+            <p class="quiet help"></p>
+            <p class="state" role="status"></p>
             <div class="actions"><button class="primary">Apply live lights</button></div>
           </form>
         </section>
@@ -155,6 +155,17 @@
             </p>
             <div id="screens" class="chips" role="radiogroup" aria-labelledby="show-title"></div>
             <div class="actions"><button class="primary">Switch screen</button></div>
+          </form>
+          <form id="live-display-form">
+            <h2 id="live-display-title">Live display</h2>
+            <p>
+              The display follows your computer while NCM is open, in place of your pictures. Each change
+              wears the keyboard’s storage a little, so NCM makes at most 100 a day.
+            </p>
+            <div class="chips sources" role="radiogroup" aria-labelledby="live-display-title"></div>
+            <p class="quiet help"></p>
+            <p class="state" role="status"></p>
+            <div class="actions"><button class="primary">Apply live display</button></div>
           </form>
           <h2>Your pictures</h2>
           <div class="split">

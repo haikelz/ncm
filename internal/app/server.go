@@ -61,6 +61,7 @@ func (a *App) Serve(ctx context.Context, l net.Listener) error {
 	}
 
 	err = <-finished
+	a.StopDisplay()
 	a.StopLive()
 
 	return err
@@ -85,6 +86,8 @@ func (a *App) Handler() (http.Handler, error) {
 	mux.Handle("PUT /api/colors/{slot}", endpoint(a.putColors))
 	mux.Handle("GET /api/live", endpoint(a.getLive))
 	mux.Handle("PUT /api/live", endpoint(a.putLive))
+	mux.Handle("GET /api/live-display", endpoint(a.getLiveDisplay))
+	mux.Handle("PUT /api/live-display", endpoint(a.putLiveDisplay))
 	mux.Handle("PUT /api/clock", endpoint(a.putClock))
 	mux.Handle("POST /api/screen/preview", endpoint(previewScreen))
 	mux.Handle("PUT /api/screen", endpoint(a.putScreen))
@@ -194,22 +197,51 @@ func (a *App) getLive(*http.Request) (any, error) {
 }
 
 func (a *App) putLive(r *http.Request) (any, error) {
-	var req struct {
-		Source string `json:"source"`
-	}
-	if err := decode(r, &req); err != nil {
+	source, err := liveSource(r)
+	if err != nil {
 		return nil, err
 	}
 
-	if req.Source == "" {
+	if source == "" {
 		a.StopLive()
 		return a.Live(), nil
 	}
-	if err := a.StartLive(r.Context(), req.Source); err != nil {
+	if err := a.StartLive(r.Context(), source); err != nil {
 		return nil, err
 	}
 
 	return a.Live(), nil
+}
+
+func (a *App) getLiveDisplay(*http.Request) (any, error) {
+	return a.Display(), nil
+}
+
+func (a *App) putLiveDisplay(r *http.Request) (any, error) {
+	source, err := liveSource(r)
+	if err != nil {
+		return nil, err
+	}
+
+	if source == "" {
+		a.StopDisplay()
+		return a.Display(), nil
+	}
+	if err := a.StartDisplay(r.Context(), source); err != nil {
+		return nil, err
+	}
+
+	return a.Display(), nil
+}
+
+// liveSource returns nothing when the page asks to stop.
+func liveSource(r *http.Request) (string, error) {
+	var req struct {
+		Source string `json:"source"`
+	}
+	err := decode(r, &req)
+
+	return req.Source, err
 }
 
 func (a *App) putClock(r *http.Request) (any, error) {
