@@ -31,8 +31,8 @@ Usage:
   ncm keys [CapsLock=Esc F1=LCtrl+C ...]      replace the keymap; no arguments resets every key
   ncm screen [--fit fill|stretch|whole] [--invert] [--dither=false] [--threshold 128] [--frame-ms 100] FILE
   ncm clock                                   set the display clock to this computer's time
-  ncm backup                                  save the keyboard's settings
-  ncm restore FILE
+  ncm backup                                  save the settings, keys, macros and key colors
+  ncm restore FILE                            bring a backup back
 `
 
 func main() {
