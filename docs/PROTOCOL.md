@@ -3,7 +3,7 @@
 These notes describe how NCM talks to a Noir Timeless82 v1, USB ID `320f:5055`, firmware 1.06.
 
 **Reading and settings writes are confirmed on a real keyboard.** Packets, checksums and commands `01`,
-`02`, `03`, `05`, `06`, `07`, `1a` and `1b` work as described. The keyboard reported 128 key positions, 24
+`02`, `03`, `05`, `06`, `07`, `08`, `0a`, `12`, `13`, `14`, `1a` and `1b` work as described. The keyboard reported 128 key positions, 24
 macro blocks and all 82 factory bindings. Settings read back exactly as written. Pictures
 sent with `21` show correctly, as the owner reports. Commands `09`, `0b` and `15` have not been sent yet.
 
@@ -62,14 +62,14 @@ which it answers with an error. Rows without an app function come from the firmw
 | `05` | `47fa80` | Read settings | yes |
 | `06` | `47f800` | Write settings | yes |
 | `07` | `47eac0` | Read the key table | yes |
-| `08` | | Read the keymap that `09` writes | yes, not tried on hardware |
+| `08` | | Read the keymap that `09` writes | yes |
 | `09` | `47e330` | Write the key table | yes |
-| `0a` | | Read the per-key colors that `0b` writes | yes, not tried on hardware |
+| `0a` | | Read the per-key colors that `0b` writes | yes |
 | `0b` | `47f2a0` | Write a per-key color set | yes |
 | `0d` | | Clears held keys | no |
 | `12` | `47f540` | Stream live key colors | yes |
 | `13` | | Ends live key colors | yes |
-| `14` | | Read the macros that `15` writes | yes, not tried on hardware |
+| `14` | | Read the macros that `15` writes | yes |
 | `15` | `47e5f0` | Write macros | yes |
 | `17` | `47e880` | Called only from mouse code; this keyboard rejects it | no |
 | `1a` | `47fd10` | Read the battery | yes |
@@ -86,7 +86,9 @@ memory size in blocks of 128 bytes.
 Battery replies hold the percentage in byte 0 and the power state in byte 1, where 1 means charging
 (app: `436ce0`). A real keyboard answered `4f 01 00 00 00 00`.
 
-NCM reads `08`, `0a` and `14` for each backup, so a backup also holds what another program wrote.
+NCM reads `08`, `0a` and `14` for each backup, so a backup also holds what another program wrote. On a real
+keyboard the keymap matched the factory table at 122 of 128 positions. The other six are not keys of the 82-key
+board: position 72 held `00 88 60`, and positions 78, 79 and 81 to 83 held `20 00 00`.
 
 Command `07` returns the factory key table and not the current one (firmware: it reads the table that a
 factory reset copies from, and nothing writes to that table). NCM depends on this: it finds each key's
@@ -204,6 +206,7 @@ changed firmware, which NCM does not do.
 ## What to check next on hardware
 
 1. Each lighting effect, speed and direction looks as its name says.
-2. Commands `08`, `0a` and `14` return what was written. Every backup depends on them.
+2. Restoring a full backup brings back changed keys, macros and colors. Reading them works, but the keyboard had no
+   macros and no key colors at the time.
 3. Per-key colors and macros appear as sent, and live colors are visible in every lighting effect.
 4. N-key rollover on and off match what the keyboard does.
