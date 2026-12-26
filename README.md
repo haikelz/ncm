@@ -145,7 +145,8 @@ NCM is open.
    ```sh
    sudo install -m 644 packaging/linux/71-noir-timeless82-keys.rules /etc/udev/rules.d/
    sudo udevadm control --reload
-   sudo udevadm trigger /dev/uinput
+   sudo modprobe uinput
+   sudo udevadm trigger --name-match=uinput
    ```
 
    Then unplug the keyboard's cable and plug it back in.
