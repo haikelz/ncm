@@ -34,14 +34,17 @@ without an account or an internet connection. NCM is an independent project and 
 | --- | --- | --- |
 | Lighting | 20 effects, brightness, speed, direction and color | Yes, with one effect |
 | Lighting, Custom | A color for each key, in five sets | Not yet |
+| Lighting, Live lights | Keys that follow music, your screen, notifications, CPU load or the app in front | Only a 10-second test |
 | Keys | What each key does, including shortcuts, media keys and macros | Not yet |
+| Rules (Linux) | Keys with a second job while held, layers, and different keys and lights for each app | Not yet |
 | Macros | Recorded key presses that one key plays back | Not yet |
 | Display | Your own picture, GIF or drawing | Yes |
+| Display, Live display | The song that plays, or a graph of CPU load | Not yet |
 | Display | The status screen and three built-in animations | Not yet |
 | Settings | Polling rate, N-key rollover, Windows key lock, WASD swap, clock, backups | Partly |
 
 "Not yet" means that the feature works with NCM's simulated keyboard only. **The macOS app has been built but never
-run on a Mac.**
+run on a Mac.** On macOS, live lights and the live display can follow CPU load only, and there are no rules.
 
 ## Install on Linux
 
@@ -103,6 +106,19 @@ before that.
 Open **Lighting**, pick an effect and press **Apply lighting**. To color keys one by one, pick **Custom**, choose a
 color, click the keys above, then press **Save and show colors**.
 
+### Make the lights follow your computer
+
+Under **Live lights** on the same page, choose what the keys follow and press **Apply live lights**. Your saved
+lighting comes back when you choose **Off** or close NCM.
+
+| Choice | What the keys do | What it needs |
+| --- | --- | --- |
+| Music | Show bars that follow the sound, low notes on the left | `parec`, from the package `pulseaudio-utils` or `libpulse` |
+| Screen | Take the colors of your screen. Your desktop asks which screen to share. | GStreamer with its PipeWire plugin |
+| Notifications | Flash when a notification arrives | Nothing |
+| CPU load | Fill from the left, from green to red | Nothing |
+| App colors | Show the color set you chose for the app in front | A rule for the app, see [Change keys with rules](#change-keys-with-rules) |
+
 ### Change what a key does
 
 ![The Keys page, with Caps Lock changed to Esc](docs/images/keys.png)
@@ -115,7 +131,34 @@ color, click the keys above, then press **Save and show colors**.
 keep working.
 
 > [!IMPORTANT]
-> Saving replaces the whole keymap, including changes you made in the Windows software. NCM cannot read those yet.
+> Saving replaces the whole keymap, including changes you made in the Windows software. The page does not show those,
+> but NCM's backup holds them.
+
+### Change keys with rules
+
+Rules do what the keyboard cannot do itself. For example, Caps Lock can be Esc when you tap it and Ctrl when you hold
+it, or Space can turn H, J, K and L into arrow keys while you hold it. Rules work on Linux, through the cable, while
+NCM is open.
+
+1. Give NCM access to the keys you type, once:
+
+   ```sh
+   sudo install -m 644 packaging/linux/71-noir-timeless82-keys.rules /etc/udev/rules.d/
+   sudo udevadm control --reload
+   sudo udevadm trigger /dev/uinput
+   ```
+
+   Then unplug the keyboard's cable and plug it back in.
+2. Open **Rules**, press **Add a held key** and choose what the key does when tapped and when held.
+3. Press **Turn key rules on**. NCM turns them on again each time you open it, until you turn them off.
+
+To change keys or lights for one app, press **Install the GNOME extension** first, then log out and in again. This part
+works on the GNOME desktop only. For the lights, also choose **App colors** under Live lights.
+
+> [!WARNING]
+> After step 1, any program you run can read everything you type on this keyboard, and can type for you. Skip this step
+> if you do not want that. Everything else in NCM works without it. To undo it, delete
+> `/etc/udev/rules.d/71-noir-timeless82-keys.rules` and restart the computer.
 
 ### Record a macro
 
@@ -141,6 +184,14 @@ to recognize. A GIF can have up to 64 frames.
 To show the status screen or a built-in animation instead, choose it at the top of the page and press **Switch
 screen**.
 
+### Show the song or CPU load on the display
+
+Under **Live display** on the Display page, choose **Song title** or **CPU graph** and press **Apply live display**.
+It replaces your pictures on the keyboard. When you turn it off, the last picture stays.
+
+Each new picture wears the keyboard's storage a little. NCM therefore changes the display at most 100 times a day, and
+draws the graph every 10 minutes. Titles in right-to-left scripts, such as Arabic, are not drawn correctly.
+
 ### Change other settings
 
 | Setting | What it does |
@@ -156,8 +207,8 @@ screen**.
 - **NCM saves a backup before its first change each time you open it.** You can also save one under **Settings**.
 - To go back, open **Settings**, press **Restore a backup** and choose a file.
 - Backups are in `~/.config/ncm/backups` on Linux and `~/Library/Application Support/ncm/backups` on macOS.
-- A backup holds the keyboard's settings, and the keymap, macros and colors that NCM wrote. It does not hold the
-  pictures on the display, or a keymap, macros or colors from the Windows software.
+- A backup holds the keyboard's settings, keymap, macros and key colors, including what the Windows software wrote. It
+  does not hold the pictures on the display. Restoring one does not change your rules.
 - NCM changes only keyboards that it recognizes: firmware 1.06 with the expected keys. It never changes the firmware.
 - NCM's page opens only on your own computer and refuses requests from other websites.
 
@@ -168,6 +219,7 @@ screen**.
 | "No Timeless82 found on USB" | Connect the cable and set the switch under the keyboard to wired mode. Then press **Try again**. |
 | "NCM has no permission to open the keyboard" (Linux) | Do steps 4 and 5 of [Install on Linux](#install-on-linux). |
 | "macOS blocks NCM from the keyboard" | Allow NCM under Input Monitoring, then quit and reopen it. |
+| "NCM has no permission to change typed keys" | Do step 1 of [Change keys with rules](#change-keys-with-rules). |
 | "Another NCM is using the keyboard" | Wait a few seconds and try again. If it stays, close other NCM windows and stop `ncm serve`. |
 | "The keyboard did not answer" | Unplug the cable, plug it back in and try again. |
 | "NCM only reads from this keyboard" | Your firmware is not 1.06. NCM changes nothing, to protect the keyboard. |
@@ -182,10 +234,10 @@ The keyboard itself has no way to do these:
 - Replace the NOIR logo at startup, which is part of the firmware.
 - Show color or gray on the display.
 
-NCM does not do these yet:
+NCM itself does not do these:
 
-- Make the lights follow sound or the colors on your screen, as the Windows software can.
-- Read a keymap, macros or colors that another program wrote.
+- Show a keymap, macros or colors that another program wrote. A backup saves and restores them.
+- Use rules or live features while the keyboard is on Bluetooth or 2.4G.
 
 ## Use the command line
 
@@ -196,6 +248,9 @@ NCM does not do these yet:
 | `ncm probe` | Shows what the keyboard reports |
 | `ncm serve` | Opens the same pages in a browser, at http://127.0.0.1:8282 |
 | `ncm light --mode Normal --color '#ff0000' --rainbow=false` | Changes the lights |
+| `ncm live music` | Makes the lights follow something until you press Ctrl+C |
+| `ncm live --display song` | Does the same for the display |
+| `ncm rules` | Turns your saved key rules on until you press Ctrl+C |
 | `ncm set --polling 1000 --screen Status` | Changes settings or the display's screen |
 | `ncm keys CapsLock=Esc` | Replaces the whole keymap |
 | `ncm screen picture.png` | Sends a picture or GIF to the display |
@@ -227,8 +282,11 @@ The page shows "Firmware 1.06 · profile 1 · battery 79%, charging".
 | `desktop/` | The app window, made with [mygo](https://github.com/egoist/mygo) and set up in `mygo.json` |
 | `internal/app/` | Backups, safety checks, the local web server and its pages |
 | `internal/noir/` | The keyboard's protocol, pictures, macros and the simulator |
+| `internal/live/` | What the lights and the display can follow |
+| `internal/remap/` | Rules for typed keys |
+| `internal/focus/` | The GNOME extension that names the app in front |
 | `internal/hid/` | USB access on Linux and macOS |
-| `packaging/` | The icon and the Linux permission rule |
+| `packaging/` | The icon and the Linux permission rules |
 
 [docs/PROTOCOL.md](docs/PROTOCOL.md) describes the keyboard's commands, how each one was found and what is still
 unproven. Read [AGENTS.md](AGENTS.md) before you change code.
@@ -237,7 +295,9 @@ unproven. Read [AGENTS.md](AGENTS.md) before you change code.
 
 - The simulator and the code it tests share one reading of the protocol, so passing tests do not prove that reading
   right.
-- `state.json`, next to the backups, is the only record of the keymap, macros and colors. It becomes wrong if another
+- The pages show the keymap, macros and colors from `state.json`, next to the backups. It becomes wrong if another
   program changes the keyboard.
+- Rules name keys by what they type from the factory, so a rule for Caps Lock does not apply after the keymap changes
+  that key.
 - The key layout in `internal/noir/keys.go` covers only the 82-key ANSI board.
 - mygo is a beta (v1.0.0-beta.16), so a later version may need changes here.

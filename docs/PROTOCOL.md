@@ -30,7 +30,7 @@ Interface 1 has a vendor collection (usage page `FF1C`, usage `92`, report ID `0
 each direction. Configuration packets use that report.
 
 The same interface also reports typed keys, under report ID `01`. NCM drops every report except ID
-`04`, and closes the interface after each operation.
+`04`, and closes the interface after each operation. Only live lights keep it open.
 
 ## Packet (app: `47cde0`, `47da10`)
 
@@ -67,8 +67,8 @@ which it answers with an error. Rows without an app function come from the firmw
 | `0a` | | Read the per-key colors that `0b` writes | yes, not tried on hardware |
 | `0b` | `47f2a0` | Write a per-key color set | yes |
 | `0d` | | Clears held keys | no |
-| `12` | `47f540` | Stream live key colors | no |
-| `13` | | Ends live key colors | no |
+| `12` | `47f540` | Stream live key colors | yes |
+| `13` | | Ends live key colors | yes |
 | `14` | | Read the macros that `15` writes | yes, not tried on hardware |
 | `15` | `47e5f0` | Write macros | yes |
 | `17` | `47e880` | Called only from mouse code; this keyboard rejects it | no |
@@ -169,6 +169,15 @@ The Windows app offers five color sets and writes set n at n × 512, which runs 
 384-byte tables. The Custom effect always shows the active profile's table (`2000b094`). NCM therefore keeps
 the five sets on the computer and writes the chosen one to the active profile.
 
+### Live colors (app, firmware, hardware)
+
+Command `12` takes the same bytes as a color table, from offset 0, without a begin or end. It writes only to
+working memory. The Timeless82's highest LED number is 89, so a picture of all keys is 270 bytes in five packets.
+On a real keyboard, NCM sent 965 pictures in 10 seconds without an error, and the saved settings did not change.
+
+The keyboard also leaves live mode by itself when pictures stop (firmware: a counter at `gp+2d5`; its unit is
+unknown), so NCM repeats an unchanged picture every 100 ms. Command `13` ends live mode at once.
+
 ## Display (app: `4a9b40`, `4a9e40`; firmware)
 
 The panel is a monochrome OLED, 128 × 64 pixels, with one bit per pixel. It has no shades and no
@@ -179,6 +188,10 @@ A frame is 1,024 bytes: columns from left to right, 8 bytes per column from top 
 highest bit at the top. Frames follow each other in memory. NCM accepts 64 frames, because the 16-bit
 offset cannot address more. The Windows app accepts 128, and its later frames overwrite the first
 ones.
+
+A write at offset 0 erases the whole picture area, 32 sectors of 4 KB, whatever the picture's size (firmware).
+Flash chips typically last about 100,000 erases; this chip's own limit is unknown. NCM therefore makes at most
+100 automatic changes a day.
 
 ### Startup picture (firmware)
 
@@ -192,5 +205,5 @@ changed firmware, which NCM does not do.
 
 1. Each lighting effect, speed and direction looks as its name says.
 2. Commands `08`, `0a` and `14` return what was written. Every backup depends on them.
-3. Per-key colors and macros appear as sent.
+3. Per-key colors and macros appear as sent, and live colors are visible in every lighting effect.
 4. N-key rollover on and off match what the keyboard does.

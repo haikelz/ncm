@@ -9,6 +9,9 @@ and `docs/PROTOCOL.md` the keyboard's commands.
 - `desktop/`: the app window, made with mygo
 - `internal/app/`: backups, safety checks, the local web server, and the page in `web/`
 - `internal/noir/`: the protocol, pictures, macros and the simulator
+- `internal/live/`: what the lights and the display can follow
+- `internal/remap/`: rules for typed keys, as a tested engine and the Linux input code around it
+- `internal/focus/`: the GNOME extension that names the app in front, and its client
 - `internal/hid/`: USB access, with one file per operating system
 
 NCM has no database and no accounts, so the layers below map to its packages: the page's handlers are in
@@ -31,6 +34,10 @@ Try changes with `ncm serve --sim`. The simulator never touches a real keyboard.
 - Send changes only through `App.write`. It checks the firmware version and saves a backup first.
 - Text for the person using NCM goes through `noir.Refuse` or `internal/app/message.go`. The page never shows
   another error's text.
+- Live lights use `Device.Paint`, which writes only working memory. A live display erases flash for each picture,
+  so it goes through `App.updateDisplay` and its daily limit.
+- Typed keys pass through `internal/remap` only. Never log, save or send them. The simulator and tests must not
+  call `remap.Run`.
 - The configuration interface also carries typed keys. Drop every report except ID `04` where it is read.
 
 <!-- AI-GUIDELINES:BEGIN -->
