@@ -15,7 +15,9 @@ and `docs/PROTOCOL.md` the keyboard's commands.
 - `internal/hid/`: USB access, with one file per operating system
 
 NCM has no database and no accounts, so the layers below map to its packages: the page's handlers are in
-`internal/app/server.go`, the rules in `internal/app/app.go`, and access to the keyboard in `internal/noir`.
+`internal/app/server.go`, the domain logic in the other files of `internal/app`, and access to the keyboard in
+`internal/noir`. `app.go` holds settings and backups, `live.go` live lights, `display.go` the live display, and
+`rules.go` the rules for typed keys.
 
 ## Commands
 
@@ -26,6 +28,13 @@ make build    # dist/ncm and the desktop app
 ```
 
 Try changes with `ncm serve --sim`. The simulator never touches a real keyboard.
+
+## Documentation
+
+- When a change alters what a person sees or does, update `README.md` with it. Its readers include people who do not
+  program.
+- Pictures in `docs/images` show the page with `--sim`, 1120 pixels wide. Take them again when the page changes.
+- `docs/PROTOCOL.md` says where each fact comes from. Do not call a command confirmed before a real keyboard showed it.
 
 ## Rules for the keyboard
 
