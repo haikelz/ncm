@@ -1,98 +1,242 @@
-# NCM: Noir Control Management
+<div align="center">
+  <img src="packaging/icon.svg" width="72" height="72" alt="" />
+  <h1>NCM</h1>
+  <p>Noir Control Management: change the lights, keys, macros and display of your Noir Timeless82 on Linux and macOS.</p>
+</div>
 
-NCM configures a Noir Timeless82 v1 over its USB cable. It has an app for Linux and macOS, a command
-line, and a web interface that runs on your own computer.
+![The Lighting page, with every key painted in its own color](docs/images/lighting.png)
 
-**Reading, settings changes, restoring settings and pictures work on a real keyboard.** Keymaps, macros and
-per-key colors have only been tried against the built-in simulator. **The macOS app has been built but never run.** The
-protocol comes from reading Noir's Windows app; see [docs/PROTOCOL.md](docs/PROTOCOL.md).
+Noir's own software for the Timeless82 runs only on Windows. NCM does the same job on Linux and macOS. It works
+without an account or an internet connection. NCM is an independent project and is not made by Noir.
 
-## What it does
+- [Check that your keyboard fits](#check-that-your-keyboard-fits)
+- [What you can do](#what-you-can-do)
+- [Install on Linux](#install-on-linux) or [on macOS](#install-on-macos)
+- [Use NCM](#use-ncm)
+- [Keep your settings safe](#keep-your-settings-safe)
+- [Fix a problem](#fix-a-problem)
+- [What NCM cannot do](#what-ncm-cannot-do)
+- [Use the command line](#use-the-command-line)
+- [Develop NCM](#develop-ncm)
 
-- Lighting: 20 effects, brightness, speed, direction, color, and five per-key color sets
-- Keys: remap every key except Fn, including shortcuts, media keys and macros
-- Macros: record, rename, edit delays, and choose how a key runs them
-- Display: import a picture or GIF, or draw, with up to 64 frames; the panel is black and white. Every
-  picture is resized to fill the 128 × 64 frame. You choose the part to show by dragging a frame over it and
-  zooming. It can also be stretched, or shown whole with bars.
-  You can also switch the display to the status screen or one of the three built-in animations.
-- Settings: polling rate, N-key rollover, Windows key lock, WASD swap, display clock
-- Battery level, backup and restore
+## Check that your keyboard fits
+
+| You need | How to check |
+| --- | --- |
+| A Noir Timeless82 **v1** | Its small display is black and white. The v2 has a color display and does not work with NCM. |
+| Firmware 1.06 | NCM shows the version at the top right. With another version, NCM shows your settings but changes nothing. |
+| The USB cable | Set the switch under the keyboard to wired mode. NCM cannot reach the keyboard over Bluetooth or the 2.4G dongle. |
+| Linux, or macOS 13 or later | On Windows, use Noir's own software. |
+
+## What you can do
+
+| Page | What it changes | Tried on a real keyboard |
+| --- | --- | --- |
+| Lighting | 20 effects, brightness, speed, direction and color | Yes, with one effect |
+| Lighting, Custom | A color for each key, in five sets | Not yet |
+| Keys | What each key does, including shortcuts, media keys and macros | Not yet |
+| Macros | Recorded key presses that one key plays back | Not yet |
+| Display | Your own picture, GIF or drawing | Yes |
+| Display | The status screen and three built-in animations | Not yet |
+| Settings | Polling rate, N-key rollover, Windows key lock, WASD swap, clock, backups | Partly |
+
+"Not yet" means that the feature works with NCM's simulated keyboard only. **The macOS app has been built but never
+run on a Mac.**
 
 ## Install on Linux
 
-You need Go 1.27.3 or later to build it, and GTK 4.14 or later with WebKitGTK 6.0 to run it.
+There is no ready-made download yet, so you build NCM once on your computer. You type a few commands in a terminal.
 
-```sh
-make install         # adds NCM to your app menu, and ncm and ncm-desktop to ~/.local/bin
-sudo install -m 644 packaging/linux/70-noir-timeless82.rules /etc/udev/rules.d/
-sudo udevadm control --reload
-```
+1. Install [Go](https://go.dev/dl/) 1.27.3 or later, and `make`.
+2. Install WebKitGTK 6.0, which draws the window. NCM also needs GTK 4.14 or later, as in Ubuntu 24.04, Debian 13,
+   Fedora 40 or a newer version of each.
 
-Set the keyboard to wired mode, then unplug it and plug it back in. `make uninstall` removes the app.
+   | System | Command |
+   | --- | --- |
+   | Debian, Ubuntu | `sudo apt install libwebkitgtk-6.0-4` |
+   | Fedora | `sudo dnf install webkitgtk6.0` |
+   | Arch Linux | `sudo pacman -S webkitgtk-6.0` |
 
-The rule lets the logged-in user open the keyboard's configuration interface. That interface also
-carries typed keys, so any program you run could then read them. NCM discards them.
+3. Open a terminal in the NCM folder and run:
+
+   ```sh
+   make install
+   ```
+
+4. Allow your user account to configure the keyboard:
+
+   ```sh
+   sudo install -m 644 packaging/linux/70-noir-timeless82.rules /etc/udev/rules.d/
+   sudo udevadm control --reload
+   ```
+
+5. Set the keyboard to wired mode, unplug the cable and plug it back in.
+6. Open **NCM** from your app menu. The firmware version and battery level appear at the top right.
+
+> [!NOTE]
+> The channel that carries settings also carries the keys you type. After step 4, any program you run could read
+> them. NCM discards them.
+
+To remove the app, run `make uninstall`. Your backups stay in `~/.config/ncm`. To remove the permission from step 4,
+delete `/etc/udev/rules.d/70-noir-timeless82.rules`.
 
 ## Install on macOS
 
-You need macOS 13 or later. `make macos` builds `dist/NCM-macos.zip`, on Linux or macOS, for Apple
-silicon and Intel. It needs `zip` and
-[`rcodesign`](https://github.com/indygreg/apple-platform-rs/releases) on your `PATH`.
+1. Install [Go](https://go.dev/dl/) 1.27.3 or later, Apple's Command Line Tools (`xcode-select --install`), and
+   [`rcodesign`](https://github.com/indygreg/apple-platform-rs/releases), which signs the app.
+2. Open a terminal in the NCM folder and run `make macos`. The same command also works on Linux, if `zip` is installed.
+3. Unzip `dist/NCM-macos.zip` and move `NCM.app` to Applications.
+4. Open NCM. macOS blocks it the first time, because it has no Apple certificate. Go to System Settings, Privacy &
+   Security, and choose **Open Anyway**.
+5. In System Settings, Privacy & Security, Input Monitoring, allow NCM. Then quit NCM and open it again.
 
-1. Unzip it and move `NCM.app` to Applications.
-2. Open it. macOS blocks it the first time, because it is not signed with an Apple certificate. Allow it
-   under System Settings, Privacy & Security, with Open Anyway.
-3. Allow NCM under System Settings, Privacy & Security, Input Monitoring, then quit and reopen it. macOS
-   asks for this because the configuration interface also carries typed keys. A new build needs this
-   permission again.
+macOS asks for Input Monitoring because the channel that carries settings also carries the keys you type. NCM discards
+them. You must allow it again after each new build.
+
+## Use NCM
+
+Choose what you want on a page, then press the button that applies, saves or sends it. Nothing reaches the keyboard
+before that.
+
+### Change the lights
+
+Open **Lighting**, pick an effect and press **Apply lighting**. To color keys one by one, pick **Custom**, choose a
+color, click the keys above, then press **Save and show colors**.
+
+### Change what a key does
+
+![The Keys page, with Caps Lock changed to Esc](docs/images/keys.png)
+
+1. Open **Keys** and click a key on the picture.
+2. Choose its new action. **With** adds Ctrl, Shift, Alt or the Windows key.
+3. Press **Save keymap**.
+
+**Set every key to factory** puts all keys back. The Fn key always keeps its own action, so the keyboard's Fn shortcuts
+keep working.
+
+> [!IMPORTANT]
+> Saving replaces the whole keymap, including changes you made in the Windows software. NCM cannot read those yet.
+
+### Record a macro
+
+A macro is a series of key presses that one key plays back.
+
+1. Open **Macros**, press **New macro** and give it a name.
+2. Press **Record keys**, type, then press **Stop recording**. You can change the delays.
+3. Press **Save macros**.
+4. Open **Keys**, click the key that will run the macro, and choose the macro as its action.
+
+### Put a picture on the display
+
+![The Display page, with a picture and the part of it that the keyboard shows](docs/images/display.png)
+
+1. Open **Display** and choose an image or GIF. You can also draw on the preview.
+2. NCM resizes the picture to fill the display. Drag the frame to choose which part to show, and scroll or pinch to
+   zoom.
+3. Press **Send to display**.
+
+The display has 128 × 64 dots, and each dot is only on or off. **Imitate shades with dots** makes color pictures easier
+to recognize. A GIF can have up to 64 frames.
+
+To show the status screen or a built-in animation instead, choose it at the top of the page and press **Switch
+screen**.
+
+### Change other settings
+
+| Setting | What it does |
+| --- | --- |
+| Polling rate | How often the keyboard reports to the computer. 1000 Hz is the fastest. |
+| N-key rollover | Reports every key you hold down at the same time. |
+| Lock the Windows key | Stops the Windows key from interrupting a game. |
+| Swap WASD and arrows | Makes W, A, S and D work as arrow keys, and the reverse. |
+| Display clock | Sets the keyboard's clock to your computer's time. |
+
+## Keep your settings safe
+
+- **NCM saves a backup before its first change each time you open it.** You can also save one under **Settings**.
+- To go back, open **Settings**, press **Restore a backup** and choose a file.
+- Backups are in `~/.config/ncm/backups` on Linux and `~/Library/Application Support/ncm/backups` on macOS.
+- A backup holds the keyboard's settings, and the keymap, macros and colors that NCM wrote. It does not hold the
+  pictures on the display, or a keymap, macros or colors from the Windows software.
+- NCM changes only keyboards that it recognizes: firmware 1.06 with the expected keys. It never changes the firmware.
+- NCM's page opens only on your own computer and refuses requests from other websites.
+
+## Fix a problem
+
+| What you see | What to do |
+| --- | --- |
+| "No Timeless82 found on USB" | Connect the cable and set the switch under the keyboard to wired mode. Then press **Try again**. |
+| "No permission to open …" (Linux) | Do steps 4 and 5 of [Install on Linux](#install-on-linux). |
+| "macOS blocks NCM from the keyboard" | Allow NCM under Input Monitoring, then quit and reopen it. |
+| "Another ncm process is using the keyboard" | Wait a few seconds and try again. If it stays, close other NCM windows and stop `ncm serve`. |
+| "NCM only reads from this keyboard" | Your firmware is not 1.06. NCM changes nothing, to protect the keyboard. |
+| The NCM window does not open (Linux) | Install WebKitGTK 6.0, then run `ncm-desktop` in a terminal to see the error. |
+| `ncm: command not found` | Add `~/.local/bin` to your `PATH`, or run `~/.local/bin/ncm`. |
+
+## What NCM cannot do
+
+The keyboard itself has no way to do these:
+
+- Turn off, restart, or switch between cable, Bluetooth and 2.4G. The switch under the keyboard decides.
+- Replace the NOIR logo at startup, which is part of the firmware.
+- Show color or gray on the display.
+
+NCM does not do these yet:
+
+- Make the lights follow sound or the colors on your screen, as the Windows software can.
+- Read a keymap, macros or colors that another program wrote.
 
 ## Use the command line
 
-Start with `probe`. It reads the keyboard and changes no setting.
+`make install` also adds the `ncm` command. Start with `probe`, which changes nothing.
+
+| Command | What it does |
+| --- | --- |
+| `ncm probe` | Shows what the keyboard reports |
+| `ncm serve` | Opens the same pages in a browser, at http://127.0.0.1:8282 |
+| `ncm light --mode Normal --color '#ff0000' --rainbow=false` | Changes the lights |
+| `ncm set --polling 1000 --screen Status` | Changes settings or the display's screen |
+| `ncm keys CapsLock=Esc` | Replaces the whole keymap |
+| `ncm screen picture.png` | Sends a picture or GIF to the display |
+| `ncm clock` | Sets the display's clock |
+| `ncm backup`, `ncm restore FILE` | Saves or restores the settings |
+| `ncm help` | Lists every command and option |
+
+## Develop NCM
+
+You can work on NCM without a keyboard. The simulator answers the same commands and changes nothing on a real one:
 
 ```sh
-ncm probe
-ncm serve            # the interface in a browser, at http://127.0.0.1:8282
-ncm serve --sim      # the same interface with a simulated keyboard
-ncm help             # every command
+make build
+dist/ncm serve --sim    # open http://127.0.0.1:8282
 ```
 
-## Safety
+The page shows "Firmware 1.06 · profile 1 · battery 79%, charging".
 
-- NCM writes only to firmware 1.06, and only when the keyboard's key table is the expected one.
-  Otherwise it stays read-only and says why.
-- It saves a backup before the first change each time it starts, in `~/.config/ncm/backups`,
-  or `~/Library/Application Support/ncm/backups` on macOS.
-- A backup holds the settings block and what NCM itself wrote. It cannot hold a keymap, macros, colors
-  or pictures that the Windows app wrote, because NCM does not read them yet. **Saving a
-  keymap in NCM replaces the whole keymap.**
-- Fn cannot be remapped, to keep the keyboard's own Fn shortcuts reachable.
-- NCM contains no firmware update command.
-- The web interface listens only on this computer and rejects requests from other websites.
+| Command | What it does |
+| --- | --- |
+| `gofmt -l .` | Lists files that need formatting; prints nothing when all are formatted |
+| `make test` | Runs `go vet` for Linux and macOS, and the tests with the race detector |
+| `make build` | Builds `dist/ncm` and the desktop app |
+| `make macos` | Builds `dist/NCM-macos.zip` for Apple silicon and Intel |
 
-## Not done
+| Folder | What it holds |
+| --- | --- |
+| `main.go` | The command line |
+| `desktop/` | The app window, made with [mygo](https://github.com/egoist/mygo) and set up in `mygo.json` |
+| `internal/app/` | Backups, safety checks, the local web server and its pages |
+| `internal/noir/` | The keyboard's protocol, pictures, macros and the simulator |
+| `internal/hid/` | USB access on Linux and macOS |
+| `packaging/` | The icon and the Linux permission rule |
 
-- A different startup picture. The NOIR logo is part of the firmware.
-- Lighting that follows sound or the colors on screen. The Windows app streams it with command `12`.
-- Wireless configuration. NCM needs the cable.
-- Power off, restart, and switching between cable, Bluetooth and 2.4G. The keyboard has no command for
-  them; the switch under it decides. See [docs/PROTOCOL.md](docs/PROTOCOL.md).
-- Keyboards other than the v1. The v2 has a different, color display.
+[docs/PROTOCOL.md](docs/PROTOCOL.md) describes the keyboard's commands, how each one was found and what is still
+unproven. Read [AGENTS.md](AGENTS.md) before you change code.
 
-## Technical debt
+### Known limits of the code
 
-- The simulator encodes the same reading of the protocol as the code it tests, so passing tests do not
-  prove that reading right.
-- Several values are assumptions, listed in `docs/PROTOCOL.md` under "What to check next on hardware".
-- The `state.json` file next to the backups is the only record of the keymap, macros and colors. It becomes wrong if
-  another program changes the keyboard.
-- The app window uses [mygo](https://github.com/egoist/mygo) v1.0.0-beta.16, a beta. Its settings are in
-  `mygo.json`, and a later version may change them.
-- The key layout is fixed in `internal/noir/keys.go` for the 82-key ANSI board.
-
-## Develop
-
-```sh
-make test
-```
+- The simulator and the code it tests share one reading of the protocol, so passing tests do not prove that reading
+  right.
+- `state.json`, next to the backups, is the only record of the keymap, macros and colors. It becomes wrong if another
+  program changes the keyboard.
+- The key layout in `internal/noir/keys.go` covers only the 82-key ANSI board.
+- mygo is a beta (v1.0.0-beta.16), so a later version may need changes here.
