@@ -1,0 +1,5 @@
+# Noir Timeless82 v1: give the logged-in user access to the configuration interface only.
+# idVendor and bInterfaceNumber live on different parent devices, and udev requires every
+# ATTRS match in one rule to hit the same parent, so the match takes two rules.
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="320f", ATTRS{idProduct}=="5055", ENV{NOIR_TIMELESS82}="1"
+SUBSYSTEM=="hidraw", ENV{NOIR_TIMELESS82}=="1", ATTRS{bInterfaceNumber}=="01", TAG+="uaccess"
