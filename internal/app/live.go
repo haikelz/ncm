@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync/atomic"
 	"time"
 
@@ -36,7 +37,7 @@ func (a *App) Live() LiveStatus {
 	defer a.mu.Unlock()
 
 	s := LiveStatus{Problem: a.liveProblem}
-	for _, source := range live.Sources {
+	for _, source := range a.liveSources() {
 		s.Sources = append(s.Sources, source.Info)
 	}
 	if a.live != nil {
@@ -84,8 +85,9 @@ func (a *App) StopLive() {
 }
 
 func (a *App) startLive(ctx context.Context, id string) (*liveRun, error) {
-	source, ok := live.Find(id)
-	if !ok {
+	sources := a.liveSources()
+	i := slices.IndexFunc(sources, func(s live.Source) bool { return s.ID == id })
+	if i < 0 {
 		return nil, noir.Refuse("there are no live lights named %q on this system", id)
 	}
 
@@ -110,7 +112,7 @@ func (a *App) startLive(ctx context.Context, id string) (*liveRun, error) {
 
 	runCtx, stop := context.WithCancel(context.WithoutCancel(ctx))
 	run := &liveRun{
-		source:    source,
+		source:    sources[i],
 		device:    d,
 		transport: t,
 		stop:      stop,

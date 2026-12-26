@@ -25,16 +25,6 @@ type Source struct {
 	Run func(ctx context.Context, show Show) error
 }
 
-func Find(id string) (Source, bool) {
-	for _, s := range Sources {
-		if s.ID == id {
-			return s, true
-		}
-	}
-
-	return Source{}, false
-}
-
 const (
 	boardLeft   = 88
 	boardTop    = 16

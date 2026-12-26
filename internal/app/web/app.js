@@ -311,6 +311,206 @@ $("reset-keys").onclick = () => {
   saveKeys("Every key is back to its factory action.");
 };
 
+// Rules
+
+let rules;
+let rulesStatus;
+const ruleKeys = () => catalog.keys.filter((k) => k.default !== "Fn");
+const labeled = (text, field) => el("label", {}, text, field);
+const picker = (value, options, set) => {
+  const s = el("select", {}, ...options);
+  s.value = value;
+  s.onchange = () => set(s.value);
+  return s;
+};
+const keyPicker = (value, set) =>
+  picker(
+    value,
+    ruleKeys().map((k) => option(k.id, k.default)),
+    (v) => set(Number(v)),
+  );
+const removeButton = (what, remove) => {
+  const b = el("button", { type: "button", className: "remove", textContent: "×" });
+  b.setAttribute("aria-label", "Remove " + what);
+  b.onclick = () => {
+    remove();
+    drawRules();
+  };
+  return b;
+};
+
+function actionPicker(action, set) {
+  const cut = action.indexOf("+");
+  let [modifier, key] = cut < 0 ? ["", action] : [action.slice(0, cut), action.slice(cut + 1)];
+  const update = () => set(modifier ? `${modifier}+${key}` : key);
+  const modifiers = catalog.actions.find((g) => g.name === "Modifiers").actions;
+  const groups = catalog.actions.map((g) =>
+    el("optgroup", { label: g.name }, ...g.actions.filter((a) => a !== "Fn").map((a) => option(a))),
+  );
+  const keys = picker(key, groups, (v) => ((key = v), update()));
+  const withKey = picker(
+    modifier,
+    [option("", "No modifier"), ...modifiers.map((m) => option(m))],
+    (v) => ((modifier = v), update()),
+  );
+  withKey.setAttribute("aria-label", "With");
+  keys.setAttribute("aria-label", "Action");
+  return el("span", { className: "pair" }, withKey, keys);
+}
+
+function keyRows(keys) {
+  const rows = Object.entries(keys).map(([id, action]) =>
+    el(
+      "li",
+      {},
+      keyPicker(id, (next) => {
+        if (next in keys) toast("That key is already in this list.");
+        else {
+          delete keys[id];
+          keys[next] = action;
+        }
+        drawRules();
+      }),
+      "→",
+      actionPicker(action, (next) => (keys[id] = next)),
+      removeButton(factory(Number(id)), () => delete keys[id]),
+    ),
+  );
+  const add = el("button", { type: "button", textContent: "Add a key" });
+  add.onclick = () => {
+    const free = ruleKeys().find((k) => !(k.id in keys));
+    if (free) keys[free.id] = free.default;
+    drawRules();
+  };
+  return el("div", {}, el("ul", { className: "key-rows" }, ...rows), add);
+}
+
+function drawHold(hold) {
+  const isLayer = Boolean(hold.keys);
+  const job = picker(
+    isLayer ? "layer" : "key",
+    [option("key", "Another key"), option("layer", "A layer")],
+    (v) => {
+      if (v === "layer") {
+        delete hold.hold;
+        hold.keys = {};
+      } else {
+        delete hold.keys;
+        hold.hold = "LCtrl";
+      }
+      drawRules();
+    },
+  );
+  return el(
+    "div",
+    { className: "rule" },
+    el(
+      "div",
+      { className: "row" },
+      labeled(
+        "Key",
+        keyPicker(hold.key, (v) => ((hold.key = v), (hold.tap = factory(v)), drawRules())),
+      ),
+      labeled(
+        "Tapped",
+        actionPicker(hold.tap, (v) => (hold.tap = v)),
+      ),
+      labeled("Held", job),
+      isLayer
+        ? ""
+        : labeled(
+            "Held key",
+            actionPicker(hold.hold, (v) => (hold.hold = v)),
+          ),
+      removeButton(`held key ${factory(hold.key)}`, () => rules.holds.splice(rules.holds.indexOf(hold), 1)),
+    ),
+    isLayer ? keyRows(hold.keys) : "",
+  );
+}
+
+function drawApp(app) {
+  const name = el("input", { value: app.app, placeholder: "org.gnome.Nautilus", autocomplete: "off" });
+  name.setAttribute("list", "open-apps");
+  name.onchange = () => (app.app = name.value.trim());
+  const sets = Array.from({ length: catalog.colorSlots }, (_, i) => option(i, `Color set ${i + 1}`));
+  return el(
+    "div",
+    { className: "rule" },
+    el(
+      "div",
+      { className: "row" },
+      labeled("App", name),
+      labeled(
+        "Lights",
+        picker(app.colors ?? "", [option("", "Normal lighting"), ...sets], (v) => {
+          if (v === "") delete app.colors;
+          else app.colors = Number(v);
+        }),
+      ),
+      removeButton(`app ${app.app || "without a name"}`, () => rules.apps.splice(rules.apps.indexOf(app), 1)),
+    ),
+    keyRows((app.keys ??= {})),
+  );
+}
+
+const focusHelp = {
+  missing: "GNOME does not tell programs which app is in front. NCM's small GNOME extension does.",
+  login: "The extension is installed. Log out and in again, and GNOME will load it.",
+  unsupported: "App rules work on the GNOME desktop only. Held keys work on every desktop.",
+};
+function drawRules() {
+  $("holds").replaceChildren(...rules.holds.map(drawHold));
+  $("apps").replaceChildren(...rules.apps.map(drawApp));
+}
+function drawRulesStatus() {
+  const { supported, running, problem, focus, apps } = rulesStatus;
+  $("rules-unsupported").hidden = supported;
+  $("rules-body").hidden = !supported;
+  $("focus-setup").hidden = !(focus in focusHelp);
+  $("focus-setup").firstElementChild.textContent = focusHelp[focus] ?? "";
+  $("install-focus").hidden = focus !== "missing";
+  $("open-apps").replaceChildren(...(apps ?? []).map((a) => option(a.id, a.name)));
+  $("rules-state").textContent = [running ? "Your key rules are on." : "Your key rules are off.", problem]
+    .filter(Boolean)
+    .join(" ");
+  $("toggle-rules").textContent = running ? "Turn key rules off" : "Turn key rules on";
+}
+async function loadRules() {
+  rulesStatus = await api("GET", "rules");
+  drawRulesStatus();
+}
+async function changeRules(done, work) {
+  await change(done, work);
+  await loadRules().catch((e) => toast(e.message));
+}
+const saveRules = () => api("PUT", "rules", rules);
+$("add-hold").onclick = () => {
+  const free = ruleKeys().find((k) => !rules.holds.some((h) => h.key === k.id) && k.default === "CapsLock");
+  const key = free ?? ruleKeys().find((k) => !rules.holds.some((h) => h.key === k.id));
+  rules.holds.push({ key: key.id, tap: key.default, hold: "LCtrl" });
+  drawRules();
+};
+$("add-app").onclick = () => {
+  rules.apps.push({ app: "", keys: {} });
+  drawRules();
+  $("apps").lastElementChild.querySelector("input").focus();
+};
+$("save-rules").onclick = () => changeRules("Rules saved.", saveRules);
+$("toggle-rules").onclick = () => {
+  const on = !rulesStatus.running;
+  changeRules(on ? "Key rules are on." : "Key rules are off.", async () => {
+    if (on) await saveRules();
+    await api("PUT", "rules/on", on);
+    if (!on) return;
+
+    await new Promise((done) => setTimeout(done, 1000));
+    await loadRules();
+    if (!rulesStatus.running) throw new Error(rulesStatus.problem);
+  });
+};
+$("install-focus").onclick = () =>
+  changeRules("Extension installed. Log out and in again to load it.", () => api("POST", "focus"));
+
 // Macros
 
 // Browser key codes that differ from NCM's action names.
@@ -892,6 +1092,10 @@ const chips = (name, list) =>
 $("modes").append(...chips("mode", catalog.modes));
 $("screens").append(...chips("screen", catalog.screens));
 await setUpLive($("live-form"), "live", "lights", "Live lights are on.", "Your saved lighting is back.");
+rulesStatus = await api("GET", "rules");
+rules = { holds: rulesStatus.rules.holds ?? [], apps: rulesStatus.rules.apps ?? [] };
+drawRules();
+drawRulesStatus();
 const watchDisplay = await setUpLive(
   $("live-display-form"),
   "live-display",

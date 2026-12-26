@@ -16,7 +16,9 @@ import (
 	"strconv"
 	"time"
 
+	"ncm/internal/focus"
 	"ncm/internal/noir"
+	"ncm/internal/remap"
 )
 
 const (
@@ -46,6 +48,8 @@ func (a *App) Serve(ctx context.Context, l net.Listener) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
+	a.resumeRules()
+
 	finished := make(chan error, 1)
 	go func() {
 		<-ctx.Done()
@@ -61,6 +65,7 @@ func (a *App) Serve(ctx context.Context, l net.Listener) error {
 	}
 
 	err = <-finished
+	a.endRules()
 	a.StopDisplay()
 	a.StopLive()
 
@@ -88,6 +93,10 @@ func (a *App) Handler() (http.Handler, error) {
 	mux.Handle("PUT /api/live", endpoint(a.putLive))
 	mux.Handle("GET /api/live-display", endpoint(a.getLiveDisplay))
 	mux.Handle("PUT /api/live-display", endpoint(a.putLiveDisplay))
+	mux.Handle("GET /api/rules", endpoint(a.getRules))
+	mux.Handle("PUT /api/rules", endpoint(a.putRules))
+	mux.Handle("PUT /api/rules/on", endpoint(a.putRulesOn))
+	mux.Handle("POST /api/focus", endpoint(a.postFocus))
 	mux.Handle("PUT /api/clock", endpoint(a.putClock))
 	mux.Handle("POST /api/screen/preview", endpoint(previewScreen))
 	mux.Handle("PUT /api/screen", endpoint(a.putScreen))
@@ -232,6 +241,35 @@ func (a *App) putLiveDisplay(r *http.Request) (any, error) {
 	}
 
 	return a.Display(), nil
+}
+
+func (a *App) getRules(r *http.Request) (any, error) {
+	return a.Rules(r.Context())
+}
+
+func (a *App) putRules(r *http.Request) (any, error) {
+	var rules remap.Rules
+	if err := decode(r, &rules); err != nil {
+		return nil, err
+	}
+
+	return nil, a.SetRules(rules)
+}
+
+func (a *App) putRulesOn(r *http.Request) (any, error) {
+	var on bool
+	if err := decode(r, &on); err != nil {
+		return nil, err
+	}
+	if on {
+		return nil, a.StartRules()
+	}
+
+	return nil, a.StopRules()
+}
+
+func (a *App) postFocus(r *http.Request) (any, error) {
+	return nil, focus.Install(r.Context())
 }
 
 // liveSource returns nothing when the page asks to stop.

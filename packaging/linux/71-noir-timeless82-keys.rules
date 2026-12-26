@@ -1,0 +1,5 @@
+# Optional. Lets the person at this computer use NCM's rules for typed keys.
+# WARNING: with this rule, any program you run can read everything you type on the Timeless82,
+# and can type as if it were a keyboard.
+SUBSYSTEM=="input", KERNEL=="event*", ATTRS{idVendor}=="320f", ATTRS{idProduct}=="5055", TAG+="uaccess"
+SUBSYSTEM=="misc", KERNEL=="uinput", TAG+="uaccess", OPTIONS+="static_node=uinput"

@@ -25,6 +25,7 @@ Usage:
   ncm probe                                   print what the keyboard reports; changes nothing
   ncm light [--mode Normal] [--color #ff0000] [--brightness 0-4] [--speed 0-4] [--rainbow=false]
   ncm live [--sim] [--display] SOURCE         let the lights or the display follow something until Ctrl+C
+  ncm rules                                   change typed keys by your saved rules until Ctrl+C
   ncm set [--polling 1000] [--nkro=true] [--winlock=false] [--swap-wasd=false]
           [--screen Status|Rocket|Timeless82|Turntable|Pictures]
   ncm keys [CapsLock=Esc F1=LCtrl+C ...]      replace the keymap; no arguments resets every key
@@ -70,6 +71,8 @@ func run(ctx context.Context, args []string) error {
 		return light(ctx, a, fl, args)
 	case "live":
 		return liveLights(ctx, a, fl, args)
+	case "rules":
+		return a.RunRules(ctx)
 	case "set":
 		return set(ctx, a, fl, args)
 	case "keys":

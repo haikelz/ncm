@@ -17,6 +17,7 @@ import (
 
 	"ncm/internal/hid"
 	"ncm/internal/noir"
+	"ncm/internal/remap"
 )
 
 // testedVersion is the firmware the protocol notes describe.
@@ -34,6 +35,9 @@ type State struct {
 	Keymap  map[int]string           `json:"keymap,omitempty"`
 	Macros  []noir.Macro             `json:"macros,omitempty"`
 	Colors  map[int]map[int]noir.RGB `json:"colors,omitempty"`
+
+	Rules   remap.Rules `json:"rules,omitzero"`
+	RulesOn bool        `json:"rulesOn,omitempty"`
 
 	DisplayDay     string `json:"displayDay,omitempty"`
 	DisplayUpdates int    `json:"displayUpdates,omitempty"`
@@ -102,6 +106,10 @@ type App struct {
 
 	display        *displayRun
 	displayProblem string
+
+	changeKeys   KeyChanger
+	rules        *rulesRun
+	rulesProblem string
 }
 
 // Default returns the app for the real keyboard, or for a simulated one with a throwaway record.
@@ -120,13 +128,18 @@ func Default(sim bool) (*App, error) {
 		return nil, fmt.Errorf("find settings folder: %w", err)
 	}
 
-	return New(filepath.Join(dir, "ncm"), Hardware), nil
+	a := New(filepath.Join(dir, "ncm"), Hardware)
+	a.changeKeys = remap.Run
+
+	return a, nil
 }
 
+// New returns an app that saves rules but does not change typed keys.
 func New(dir string, connect Connector) *App {
 	return &App{
-		dir:     dir,
-		connect: connect,
+		dir:        dir,
+		connect:    connect,
+		changeKeys: changeNothing,
 	}
 }
 

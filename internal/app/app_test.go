@@ -12,6 +12,7 @@ import (
 
 	"ncm/internal/hid"
 	"ncm/internal/noir"
+	"ncm/internal/remap"
 )
 
 func connectTo(sim *noir.Sim, version uint16) Connector {
@@ -286,6 +287,62 @@ func TestOwnPictureEndsTheLiveDisplay(t *testing.T) {
 	must(t, a.SetScreen(t.Context(), []noir.Frame{{3}}, 100))
 	if got := a.Display(); got.Running != "" || got.Problem != "" {
 		t.Errorf("the live display is %+v", got)
+	}
+}
+
+func TestRulesRunAndResume(t *testing.T) {
+	a, _ := newSimApp(t, 0x0106)
+	started := make(chan remap.Rules, 4)
+	watch := func(a *App) {
+		a.changeKeys = func(ctx context.Context, r remap.Rules, _ <-chan string) error {
+			started <- r
+			<-ctx.Done()
+
+			return nil
+		}
+	}
+	watch(a)
+
+	if a.StartRules() == nil {
+		t.Error("rules started without any rule")
+	}
+	must(t, a.SetRules(remap.Rules{Holds: []remap.Hold{{Key: 63, Tap: "Esc", Hold: "LCtrl"}}}))
+	must(t, a.StartRules())
+	<-started
+	must(t, a.SetRules(remap.Rules{Holds: []remap.Hold{{Key: 63, Tap: "Esc", Hold: "LAlt"}}}))
+	if r := <-started; r.Holds[0].Hold != "LAlt" {
+		t.Errorf("after a change the old rules run: %+v", r)
+	}
+	a.endRules()
+
+	// Rules that were on come back when NCM opens again, and stay off once turned off.
+	next := New(a.dir, a.connect)
+	watch(next)
+	next.resumeRules()
+	<-started
+	must(t, next.StopRules())
+	next.resumeRules()
+	if len(started) != 0 {
+		t.Error("rules that were turned off came back")
+	}
+
+	if a.SetRules(remap.Rules{Holds: []remap.Hold{{Key: 110, Tap: "A", Hold: "B"}}}) == nil {
+		t.Error("a rule for the Fn key was accepted")
+	}
+}
+
+func TestAppColors(t *testing.T) {
+	set := 2
+	s := State{
+		Colors: map[int]map[int]noir.RGB{2: {0: {9, 8, 7}}},
+		Rules:  remap.Rules{Apps: []remap.App{{App: "game", Colors: &set}, {App: "editor"}}},
+	}
+
+	if got := s.appColors("game"); len(got) != 82 || got[0] != (noir.RGB{9, 8, 7}) || got[1] != (noir.RGB{}) {
+		t.Errorf("the game shows %v", got)
+	}
+	if s.appColors("editor") != nil || s.appColors("other") != nil {
+		t.Error("an app without a color set does not keep the normal lighting")
 	}
 }
 

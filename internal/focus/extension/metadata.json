@@ -1,0 +1,7 @@
+{
+  "uuid": "ncm-focus@haikelz.github.io",
+  "name": "NCM Focus",
+  "description": "Tells NCM which app is in front, so keys and lights can change with it. It shares only the names of open apps, with programs you run yourself.",
+  "shell-version": ["46", "47", "48", "49", "50", "51"],
+  "url": "https://github.com/haikelz/ncm"
+}

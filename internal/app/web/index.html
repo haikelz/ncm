@@ -22,6 +22,7 @@
       <div role="tablist" aria-label="Sections">
         <button role="tab" id="tab-light" aria-controls="light" type="button">Lighting</button>
         <button role="tab" id="tab-keys" aria-controls="keys" type="button">Keys</button>
+        <button role="tab" id="tab-rules" aria-controls="rules" type="button">Rules</button>
         <button role="tab" id="tab-macros" aria-controls="macros" type="button">Macros</button>
         <button role="tab" id="tab-screen" aria-controls="screen" type="button">Display</button>
         <button role="tab" id="tab-system" aria-controls="system" type="button">Settings</button>
@@ -111,6 +112,40 @@
           <div class="actions">
             <button type="button" class="primary" id="save-keys">Save keymap</button>
             <button type="button" id="reset-keys">Set every key to factory</button>
+          </div>
+        </section>
+        <section role="tabpanel" id="rules" aria-labelledby="tab-rules" hidden>
+          <p id="rules-unsupported" hidden>
+            Rules work on Linux only, because macOS does not let NCM change typed keys.
+          </p>
+          <div id="rules-body">
+            <p>
+              Rules change keys on this computer while NCM is open. The keyboard itself stays as it is, so
+              rules do not work over Bluetooth, the dongle or on another computer.
+            </p>
+            <h2>Held keys</h2>
+            <p class="quiet">
+              Give a key a second job while you hold it: another key, or a layer that changes other keys.
+            </p>
+            <div id="holds"></div>
+            <div class="actions"><button type="button" id="add-hold">Add a held key</button></div>
+            <h2>Apps</h2>
+            <p class="quiet">
+              Change keys and lights while an app is in front. For the lights, also turn on App colors under
+              Lighting.
+            </p>
+            <div id="focus-setup" hidden>
+              <p></p>
+              <button type="button" id="install-focus">Install the GNOME extension</button>
+            </div>
+            <div id="apps"></div>
+            <div class="actions"><button type="button" id="add-app">Add an app</button></div>
+            <datalist id="open-apps"></datalist>
+            <p id="rules-state" role="status"></p>
+            <div class="actions">
+              <button type="button" class="primary" id="save-rules">Save rules</button>
+              <button type="button" id="toggle-rules"></button>
+            </div>
           </div>
         </section>
         <section role="tabpanel" id="macros" aria-labelledby="tab-macros" hidden>
