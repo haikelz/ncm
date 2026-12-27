@@ -1,0 +1,10 @@
+# WebKitGTK draws NCM's page in a sandbox made of user namespaces. Ubuntu 24.04 and later allow
+# those only to programs with a profile, and the window crashes without them. This confines nothing.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile ncm-desktop /usr/bin/ncm-desktop flags=(unconfined) {
+  userns,
+
+  include if exists <local/ncm-desktop>
+}

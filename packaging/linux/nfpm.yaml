@@ -26,6 +26,10 @@ contents:
   # Not active here. It exposes typed keys to every program, so people install it themselves.
   - src: packaging/linux/71-noir-timeless82-keys.rules
     dst: /usr/share/ncm/71-noir-timeless82-keys.rules
+  - src: packaging/linux/apparmor-profile
+    dst: /etc/apparmor.d/ncm-desktop
+    type: config
+    packager: deb
 
 scripts:
   postinstall: packaging/linux/postinstall.sh
