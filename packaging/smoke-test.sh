@@ -3,7 +3,8 @@
 # loads the page. Needs lsof, and a display on Linux.
 set -eu
 
-"$1" --sim &
+# Without Go's stack traces, a crash shows its cause.
+GOTRACEBACK=none "$1" --sim &
 app=$!
 trap 'kill "$app" 2>/dev/null || true' EXIT
 
