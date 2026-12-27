@@ -2,7 +2,7 @@
   "name": "NCM",
   "slug": "ncm-desktop",
   "identifier": "io.github.haikelz.ncm",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "icon": "packaging/icon.png",
   "main": "./desktop",
   "out": "dist",
