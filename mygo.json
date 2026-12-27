@@ -7,7 +7,7 @@
   "main": "./desktop",
   "out": "dist",
   "macos": {
-    "signCommand": "rcodesign sign %1",
+    "signCommand": "if command -v codesign; then codesign --force --sign - %1; else rcodesign sign %1; fi",
     "infoPlist": {
       "NSAppTransportSecurity": { "NSAllowsLocalNetworking": true }
     }
