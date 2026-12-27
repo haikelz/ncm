@@ -111,6 +111,23 @@ position by its factory binding and builds new tables from that table.
   Starting an update erases the update area first, so NCM does not use it. A restart would read the
   same switch again.
 
+## Dongle and Bluetooth (firmware, app)
+
+**The firmware accepts commands over the 2.4G dongle and ignores them over Bluetooth.** NCM uses only the
+cable. Nobody has tried the dongle with NCM yet.
+
+- The main loop calls the command handler (`2001b9d0`) in modes 1 and 2 (`20007fb4`, `2000802c`). The branch for
+  Bluetooth, mode 0 (`20007f60`), never calls it.
+- In mode 1 the radio code checks a packet's checksum and copies it into the buffer that cable commands use
+  (`20001b44`). The handler runs, and the reply goes back by radio (`20010ecc`). The keyboard handles one
+  command at a time (state at `gp+0x2d0`).
+- The Windows app looks for a second keyboard, `320f:5088`, with the same usage page `ff1c`, usage `92` and report
+  `04` (app: `402970`). That is EVision's stock 2.4G receiver.
+  [Wireless-Device-Battery-Monitor](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/main/src/drivers/evision.rs)
+  reads the battery of related keyboards through it with command `1a`, with replies after up to about a second.
+- Unknown: whether this keyboard's dongle has that ID, whether large writes arrive complete, and how to read the
+  keyboard's firmware version, because the USB version is then the dongle's.
+
 ## Settings block (app: `49b470`)
 
 Each profile's block starts at profile × 64 and NCM uses its first 56 bytes, as the app does (firmware:
