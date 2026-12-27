@@ -6,6 +6,7 @@ version: ${VERSION}
 section: utils
 maintainer: haikelz <haikelz@users.noreply.github.com>
 homepage: https://github.com/haikelz/ncm
+license: MIT
 description: |-
   Control software for the Noir Timeless82 v1 keyboard
   Changes the lights, keys, macros and display over the USB cable.

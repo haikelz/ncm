@@ -378,3 +378,7 @@ unproven. Read [AGENTS.md](AGENTS.md) before you change code.
 
 GitHub then runs the tests, builds and opens the app on Linux and macOS, and publishes the downloads. If the tag and
 the version differ, it publishes nothing.
+
+## License
+
+NCM is free to use, change and share under the [MIT License](LICENSE).
