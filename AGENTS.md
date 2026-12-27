@@ -13,6 +13,7 @@ and `docs/PROTOCOL.md` the keyboard's commands.
 - `internal/remap/`: rules for typed keys, as a tested engine and the Linux input code around it
 - `internal/focus/`: the GNOME extension that names the app in front, and its client
 - `internal/hid/`: USB access, with one file per operating system
+- `packaging/`: the icon, the Linux packages and permission rules, and the check that the app opens
 
 NCM has no database and no accounts, so the layers below map to its packages: the page's handlers are in
 `internal/app/server.go`, the domain logic in the other files of `internal/app`, and access to the keyboard in
@@ -25,6 +26,7 @@ NCM has no database and no accounts, so the layers below map to its packages: th
 make lint     # formatting and static checks for Linux and macOS
 make test     # go vet and the tests, with the race detector
 make build    # dist/ncm and the desktop app
+make packages # the Linux packages in dist/packages
 ```
 
 Try changes with `ncm serve --sim`. The simulator never touches a real keyboard.

@@ -1,0 +1,63 @@
+# The Linux packages. `make packages` builds them and sets VERSION from mygo.json.
+name: ncm
+arch: amd64
+platform: linux
+version: ${VERSION}
+section: utils
+maintainer: haikelz <haikelz@users.noreply.github.com>
+homepage: https://github.com/haikelz/ncm
+description: |-
+  Control software for the Noir Timeless82 v1 keyboard
+  Changes the lights, keys, macros and display over the USB cable.
+
+contents:
+  - src: dist/ncm
+    dst: /usr/bin/ncm
+  - src: dist/linux-amd64/ncm-desktop
+    dst: /usr/bin/ncm-desktop
+  - src: dist/linux-amd64/ncm-desktop.desktop
+    dst: /usr/share/applications/ncm-desktop.desktop
+  - src: packaging/icon.svg
+    dst: /usr/share/icons/hicolor/scalable/apps/ncm-desktop.svg
+  - src: packaging/linux/70-noir-timeless82.rules
+    dst: /usr/lib/udev/rules.d/70-noir-timeless82.rules
+  - dst: /usr/share/ncm
+    type: dir
+  # Not active here. It exposes typed keys to every program, so people install it themselves.
+  - src: packaging/linux/71-noir-timeless82-keys.rules
+    dst: /usr/share/ncm/71-noir-timeless82-keys.rules
+
+scripts:
+  postinstall: packaging/linux/postinstall.sh
+
+overrides:
+  deb:
+    depends:
+      - libgtk-4-1 (>= 4.14)
+      - libwebkitgtk-6.0-4
+    recommends:
+      - fontconfig
+      - gstreamer1.0-pipewire
+      - gstreamer1.0-plugins-base
+      - gstreamer1.0-tools
+      - pulseaudio-utils
+  rpm:
+    depends:
+      - libgtk-4.so.1()(64bit)
+      - libwebkitgtk-6.0.so.4()(64bit)
+    recommends:
+      - fontconfig
+      - gstreamer1
+      - gstreamer1-plugins-base
+      - pipewire-gstreamer
+      - pulseaudio-utils
+  archlinux:
+    depends:
+      - gtk4
+      - webkitgtk-6.0
+    recommends:
+      - "fontconfig: song titles on the display"
+      - "gst-plugin-pipewire: lights that follow the screen"
+      - "gst-plugins-base: lights that follow the screen"
+      - "gstreamer: lights that follow the screen"
+      - "libpulse: lights that follow music"

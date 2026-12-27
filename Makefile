@@ -1,6 +1,7 @@
 PREFIX ?= $(HOME)/.local
+NFPM = go run github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.2 package --config packaging/linux/nfpm.yaml --packager
 
-.PHONY: build install uninstall macos lint test
+.PHONY: build install uninstall packages macos lint test
 
 build:
 	CGO_ENABLED=0 go build -trimpath -o dist/ncm .
@@ -15,8 +16,17 @@ uninstall:
 	rm -f $(PREFIX)/bin/ncm
 	sh dist/linux-$$(go env GOARCH)/install.sh --uninstall
 
-# Builds dist/NCM-macos.zip for Apple silicon and Intel, on Linux or macOS. It needs rcodesign from
-# https://github.com/indygreg/apple-platform-rs on PATH and signs without an Apple certificate.
+# Builds dist/packages for Debian, Fedora and Arch Linux, on 64-bit Intel and AMD computers.
+packages: export VERSION = $(shell sed -n 's/^  "version": "\(.*\)",$$/\1/p' mygo.json)
+packages: build
+	rm -rf dist/packages
+	mkdir -p dist/packages
+	$(NFPM) deb --target dist/packages/ncm-linux-amd64.deb
+	$(NFPM) rpm --target dist/packages/ncm-linux-amd64.rpm
+	$(NFPM) archlinux --target dist/packages/ncm-linux-amd64.pkg.tar.zst
+
+# Builds dist/NCM-macos.zip for Apple silicon and Intel, without an Apple certificate. On Linux it
+# needs rcodesign from https://github.com/indygreg/apple-platform-rs on PATH.
 macos:
 	rm -f dist/NCM-macos.zip
 	go tool mygo build -platform darwin/universal -skip-dmg
