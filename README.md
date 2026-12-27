@@ -18,6 +18,7 @@ connection. NCM is an independent project and is not made by Noir.
 - [Fix a problem](#fix-a-problem)
 - [What NCM cannot do](#what-ncm-cannot-do)
 - [Use the command line](#use-the-command-line)
+- [Build and install from source](#build-and-install-from-source)
 - [Develop NCM](#develop-ncm)
 
 ## Check that your keyboard fits
@@ -45,62 +46,55 @@ connection. NCM is an independent project and is not made by Noir.
 | Settings | Polling rate, N-key rollover, Windows key lock, WASD swap, clock | Partly |
 | Settings, Backup | Saves and restores settings, keys, macros and key colors | Saving works; restoring keys, macros and colors is not tried yet |
 
-"Not yet" means that the feature works with NCM's simulated keyboard only. **The macOS app has been built but never
-run on a Mac.** On macOS, live lights and the live display can follow CPU load only, and there are no rules.
+"Not yet" means that the feature works with NCM's simulated keyboard only. **The macOS app opens
+on a Mac, but nobody has tried it with a keyboard there yet.** On macOS, live lights and the live display can follow CPU load only, and there are no rules.
 
 ## Install on Linux
 
-There is no ready-made download yet, so you build NCM once on your computer. You type a few commands in a terminal.
+You need a 64-bit Intel or AMD computer.
 
-1. Install [Go](https://go.dev/dl/) 1.27.3 or later, and `make`.
-2. Install WebKitGTK 6.0, which draws the window. NCM also needs GTK 4.14 or later, as in Ubuntu 24.04, Debian 13,
-   Fedora 40 or a newer version of each.
+1. Download NCM for your system. All files are on the [releases page](https://github.com/haikelz/ncm/releases/latest).
+
+   | System | Download |
+   | --- | --- |
+   | Ubuntu 24.04 or later, Debian 13 or later | [ncm-linux-amd64.deb](https://github.com/haikelz/ncm/releases/latest/download/ncm-linux-amd64.deb) |
+   | Fedora | [ncm-linux-amd64.rpm](https://github.com/haikelz/ncm/releases/latest/download/ncm-linux-amd64.rpm) |
+   | Arch Linux, CachyOS | [ncm-linux-amd64.pkg.tar.zst](https://github.com/haikelz/ncm/releases/latest/download/ncm-linux-amd64.pkg.tar.zst) |
+
+2. Open a terminal and install the file. It asks for your password.
 
    | System | Command |
    | --- | --- |
-   | Debian, Ubuntu | `sudo apt install libwebkitgtk-6.0-4` |
-   | Fedora | `sudo dnf install webkitgtk6.0` |
-   | Arch Linux | `sudo pacman -S webkitgtk-6.0` |
+   | Ubuntu, Debian | `sudo apt install ~/Downloads/ncm-linux-amd64.deb` |
+   | Fedora | `sudo dnf install ~/Downloads/ncm-linux-amd64.rpm` |
+   | Arch Linux, CachyOS | `sudo pacman -U ~/Downloads/ncm-linux-amd64.pkg.tar.zst` |
 
-3. Open a terminal, download NCM and install it:
-
-   ```sh
-   git clone https://github.com/haikelz/ncm.git
-   cd ncm
-   make install
-   ```
-
-4. In the same folder, allow your user account to configure the keyboard:
-
-   ```sh
-   sudo install -m 644 packaging/linux/70-noir-timeless82.rules /etc/udev/rules.d/
-   sudo udevadm control --reload
-   ```
-
-5. Set the keyboard to wired mode, unplug the cable and plug it back in.
-6. Open **NCM** from your app menu. The firmware version and battery level appear at the top right.
+3. Set the switch under the keyboard to wired mode and connect the cable.
+4. Open **NCM** from your app menu. The firmware version and battery level appear at the top right.
 
 > [!NOTE]
-> The channel that carries settings also carries the keys you type. After step 4, any program you run could read
-> them. NCM discards them.
+> The package lets the person at this computer configure the keyboard. The channel that carries settings also carries
+> the keys you type, so any program you run could read them. NCM discards them.
 
-To remove the app, run `make uninstall`. Your backups stay in `~/.config/ncm`. To remove the permission from step 4,
-delete `/etc/udev/rules.d/70-noir-timeless82.rules`. If you installed the GNOME extension, remove it with
+To update NCM, download the new file and repeat step 2. NCM does not update itself.
+
+To remove NCM, run `sudo apt remove ncm`, `sudo dnf remove ncm` or `sudo pacman -R ncm`. Your backups stay in
+`~/.config/ncm`. If you installed the GNOME extension, remove it with
 `gnome-extensions uninstall ncm-focus@haikelz.github.io`.
+
+On another system, or on an ARM computer, [build NCM yourself](#build-and-install-from-source).
 
 ## Install on macOS
 
-1. Install [Go](https://go.dev/dl/) 1.27.3 or later, Apple's Command Line Tools (`xcode-select --install`), and
-   [`rcodesign`](https://github.com/indygreg/apple-platform-rs/releases), which signs the app.
-2. Open a terminal, download NCM with `git clone https://github.com/haikelz/ncm.git`, open the folder with `cd ncm` and
-   run `make macos`. The same command also works on Linux, if `zip` is installed.
-3. Unzip `dist/NCM-macos.zip` and move `NCM.app` to Applications.
-4. Open NCM. macOS blocks it the first time, because it has no Apple certificate. Go to System Settings, Privacy &
+1. Download [NCM-macos.zip](https://github.com/haikelz/ncm/releases/latest/download/NCM-macos.zip), for Apple silicon and
+   Intel.
+2. Open the downloaded file and move **NCM** to Applications.
+3. Open NCM. macOS blocks it the first time, because it has no Apple certificate. Go to System Settings, Privacy &
    Security, and choose **Open Anyway**.
-5. In System Settings, Privacy & Security, Input Monitoring, allow NCM. Then quit NCM and open it again.
+4. In System Settings, Privacy & Security, Input Monitoring, allow NCM. Then quit NCM and open it again.
 
 macOS asks for Input Monitoring because the channel that carries settings also carries the keys you type. NCM discards
-them. You must allow it again after each new build.
+them. You must repeat steps 3 and 4 after each update.
 
 ## Use NCM
 
@@ -130,7 +124,7 @@ lighting comes back when you choose **Off** or close NCM.
 | CPU load | Fill from the left, from green to red | Nothing |
 | App colors | Show the color set you chose for the app in front | The [setup for apps](#change-keys-and-lights-for-each-app) |
 
-Many systems already have the packages for Music and Screen. If NCM asks for them, install them:
+On Ubuntu, Debian and Fedora, these packages come with NCM. If NCM asks for them, install them:
 
 | System | For Music | For Screen |
 | --- | --- | --- |
@@ -167,10 +161,10 @@ NCM is open.
 > After step 1, any program you run can read everything you type on this keyboard, and can type for you. Skip rules for
 > keys if you do not want that. Everything else in NCM works without step 1.
 
-1. In the NCM folder, give NCM access to the keys you type. You do this once:
+1. In a terminal, give NCM access to the keys you type. You do this once:
 
    ```sh
-   sudo install -m 644 packaging/linux/71-noir-timeless82-keys.rules /etc/udev/rules.d/
+   sudo cp /usr/share/ncm/71-noir-timeless82-keys.rules /etc/udev/rules.d/
    sudo udevadm control --reload
    sudo modprobe uinput
    sudo udevadm trigger --name-match=uinput
@@ -257,7 +251,7 @@ are not drawn correctly.
 | What you see | What to do |
 | --- | --- |
 | "No Timeless82 found on USB" | Connect the cable and set the switch under the keyboard to wired mode. Then press **Try again**. |
-| "NCM has no permission to open the keyboard" (Linux) | Do steps 4 and 5 of [Install on Linux](#install-on-linux). |
+| "NCM has no permission to open the keyboard" (Linux) | Unplug the cable and plug it back in. If you built NCM yourself, do step 3 of [Build and install from source](#build-and-install-from-source). |
 | "macOS blocks NCM from the keyboard" | Allow NCM under Input Monitoring, then quit and reopen it. |
 | "NCM has no permission to change typed keys" | Do step 1 of [Change keys with rules](#change-keys-with-rules). |
 | "Another program already changes this keyboard's keys" | Close other key remappers, such as keyd, kanata or Input Remapper. |
@@ -266,13 +260,14 @@ are not drawn correctly.
 | "Another NCM is using the keyboard" | Wait a few seconds and try again. If it stays, close other NCM windows and stop `ncm serve`. |
 | "The keyboard did not answer" | Unplug the cable, plug it back in and try again. |
 | "NCM only reads from this keyboard" | Your firmware is not 1.06. NCM changes nothing, to protect the keyboard. |
-| The NCM window does not open (Linux) | Install WebKitGTK 6.0, then run `ncm-desktop` in a terminal to see the error. |
-| `ncm: command not found` | Add `~/.local/bin` to your `PATH`, or run `~/.local/bin/ncm`. |
+| The NCM window does not open (Linux) | Run `ncm-desktop` in a terminal to see the error. On Ubuntu, install the download: Ubuntu blocks the window of an NCM that you built yourself. |
+| `ncm: command not found` | If you built NCM yourself, add `~/.local/bin` to your `PATH`. The macOS download has no `ncm` command. |
 
 ## What NCM cannot do
 
 The keyboard itself has no way to do these:
 
+- Accept settings over Bluetooth. Its firmware ignores them in that mode.
 - Turn off, restart, or switch between cable, Bluetooth and 2.4G. The switch under the keyboard decides.
 - Replace the NOIR logo at startup, which is part of the firmware.
 - Show color or gray on the display.
@@ -280,11 +275,11 @@ The keyboard itself has no way to do these:
 NCM itself does not do these:
 
 - Show a keymap, macros or colors that another program wrote. A backup saves and restores them.
-- Use rules or live features while the keyboard is on Bluetooth or 2.4G.
+- Work through the 2.4G dongle. The keyboard's firmware accepts settings that way, but NCM does not support it yet.
 
 ## Use the command line
 
-`make install` also adds the `ncm` command. Start with `probe`, which changes nothing.
+The Linux packages also install the `ncm` command. Start with `probe`, which changes nothing.
 
 | Command | What it does |
 | --- | --- |
@@ -300,6 +295,30 @@ NCM itself does not do these:
 | `ncm clock` | Sets the display's clock |
 | `ncm backup`, `ncm restore FILE` | Saves or restores settings, keys, macros and key colors |
 | `ncm help` | Lists every command and option |
+
+## Build and install from source
+
+Do this only if there is no download for your system.
+
+1. Install [Go](https://go.dev/dl/) 1.27.3 or later, `git` and `make`. On Linux, also install WebKitGTK 6.0 and GTK 4.14
+   or later.
+2. Download and install NCM. On a Mac, run `make macos` as the last command instead, then unzip `dist/NCM-macos.zip`.
+
+   ```sh
+   git clone https://github.com/haikelz/ncm.git
+   cd ncm
+   make install
+   ```
+
+3. On Linux, allow your user account to configure the keyboard, then replug the cable:
+
+   ```sh
+   sudo install -m 644 packaging/linux/70-noir-timeless82.rules /etc/udev/rules.d/
+   sudo udevadm control --reload
+   ```
+
+`make install` puts NCM in `~/.local`, and `make uninstall` removes it. For [key rules](#change-keys-with-rules), copy
+`packaging/linux/71-noir-timeless82-keys.rules` instead of the file in `/usr/share/ncm`.
 
 ## Develop NCM
 
@@ -317,7 +336,8 @@ The page shows "Firmware 1.06 · profile 1 · battery 79%, charging".
 | `make lint` | Checks formatting and code; needs [golangci-lint](https://golangci-lint.run) 2 and Node.js |
 | `make test` | Runs `go vet` for Linux and macOS, and the tests with the race detector |
 | `make build` | Builds `dist/ncm` and the desktop app |
-| `make macos` | Builds `dist/NCM-macos.zip` for Apple silicon and Intel |
+| `make packages` | Builds the Linux packages in `dist/packages`; needs a 64-bit Intel or AMD computer |
+| `make macos` | Builds `dist/NCM-macos.zip`; on Linux it needs [`rcodesign`](https://github.com/indygreg/apple-platform-rs/releases) and `zip` |
 
 | Folder | What it holds |
 | --- | --- |
@@ -329,7 +349,7 @@ The page shows "Firmware 1.06 · profile 1 · battery 79%, charging".
 | `internal/remap/` | Rules for typed keys |
 | `internal/focus/` | The GNOME extension that names the app in front |
 | `internal/hid/` | USB access on Linux and macOS |
-| `packaging/` | The icon and the Linux permission rules |
+| `packaging/` | The icon, the Linux packages and permission rules, and a check that the app opens |
 
 [docs/PROTOCOL.md](docs/PROTOCOL.md) describes the keyboard's commands, how each one was found and what is still
 unproven. Read [AGENTS.md](AGENTS.md) before you change code.
@@ -344,3 +364,17 @@ unproven. Read [AGENTS.md](AGENTS.md) before you change code.
   that key.
 - The key layout in `internal/noir/keys.go` covers only the 82-key ANSI board.
 - mygo is a beta (v1.0.0-beta.16), so a later version may need changes here.
+
+### Publish a release
+
+1. Change `version` in `mygo.json`, commit it and push it to `master`.
+2. Wait until the [Build workflow](https://github.com/haikelz/ncm/actions/workflows/build.yml) passes.
+3. Push a tag with the same version:
+
+   ```sh
+   git tag v0.2.0
+   git push origin v0.2.0
+   ```
+
+GitHub then runs the tests, builds and opens the app on Linux and macOS, and publishes the downloads. If the tag and
+the version differ, it publishes nothing.
