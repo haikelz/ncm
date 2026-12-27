@@ -46,7 +46,8 @@ jobs:
           xvfb-run dbus-run-session sh packaging/smoke-test.sh ncm-desktop
 
   macos:
-    runs-on: macos-latest
+    # GitHub often has no Apple silicon Mac free, which blocks a release.
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
