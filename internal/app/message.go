@@ -21,7 +21,7 @@ var messages = []struct {
 	},
 	{
 		err:  hid.ErrNoPermission,
-		text: "NCM has no permission to open the keyboard. Install the udev rule from the README, then replug the keyboard.",
+		text: "NCM has no permission to open the keyboard. Unplug the cable and plug it back in. If you built NCM yourself, first install the udev rule from the README.",
 	},
 	{
 		err:  hid.ErrMacBlocked,

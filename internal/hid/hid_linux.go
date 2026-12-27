@@ -99,7 +99,7 @@ func Open(ctx context.Context, path string) (*Conn, error) {
 	f, err := os.OpenFile(path, os.O_RDWR|syscall.O_NONBLOCK, 0)
 	if errors.Is(err, fs.ErrPermission) {
 		return nil, fmt.Errorf(
-			"open %s: %w; install packaging/linux/70-noir-timeless82.rules, then replug the keyboard",
+			"open %s: %w; replug the keyboard; if you built NCM yourself, first install packaging/linux/70-noir-timeless82.rules",
 			path,
 			ErrNoPermission,
 		)

@@ -42,7 +42,7 @@ const (
 )
 
 var errNoAccess = noir.Refuse(
-	"NCM has no permission to change typed keys; install packaging/linux/71-noir-timeless82-keys.rules as the README explains, then replug the keyboard",
+	"NCM has no permission to change typed keys; follow step 1 of \"Change keys with rules\" in the README",
 )
 
 // Run applies rules until ctx ends. It takes the keyboard's typed keys for itself and types the
