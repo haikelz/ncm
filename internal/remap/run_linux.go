@@ -42,7 +42,7 @@ const (
 )
 
 var errNoAccess = noir.Refuse(
-	"NCM has no permission to change typed keys; follow step 1 of \"Change keys with rules\" in the README",
+	"NCM has no permission to change typed keys; press Allow on the Rules page first",
 )
 
 // Run applies rules until ctx ends. It takes the keyboard's typed keys for itself and types the
@@ -242,7 +242,7 @@ func readKeys(ctx context.Context, f *os.File, typed chan<- Event) error {
 }
 
 func newVirtualKeyboard() (*os.File, error) {
-	f, err := os.OpenFile("/dev/uinput", os.O_WRONLY|syscall.O_NONBLOCK, 0)
+	f, err := os.OpenFile(virtualKeyboard, os.O_WRONLY|syscall.O_NONBLOCK, 0)
 	if errors.Is(err, fs.ErrPermission) {
 		return nil, errNoAccess
 	}

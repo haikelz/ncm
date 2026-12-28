@@ -142,7 +142,8 @@ header p,
   grid-template-columns: minmax(12rem, 1fr) 2fr;
   gap: 1.5rem 2rem;
 }
-#show-form h2 {
+#show-form h2,
+#allow h2 {
   margin-top: 0;
 }
 #screens {

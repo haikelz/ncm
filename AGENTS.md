@@ -49,7 +49,7 @@ Try changes with `ncm serve --sim`. The simulator never touches a real keyboard.
 - Live lights use `Device.Paint`, which writes only working memory. A live display erases flash for each picture,
   so it goes through `App.updateDisplay` and its daily limit.
 - Typed keys pass through `internal/remap` only. Never log, save or send them. The simulator and tests must not
-  call `remap.Run`.
+  call `remap.Run` or `remap.Allow`.
 - The configuration interface also carries typed keys. Drop every report except ID `04` where it is read.
 
 <!-- AI-GUIDELINES:BEGIN -->

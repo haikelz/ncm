@@ -124,6 +124,19 @@
               Rules change keys on this computer while NCM is open. The keyboard itself stays as it is, so
               rules do not work over Bluetooth, the dongle or on another computer.
             </p>
+            <div id="allow" class="rule" hidden>
+              <h2>Allow NCM to change typed keys</h2>
+              <p>
+                Rules for keys need this once. Rules for lights work without it.
+                <strong
+                  >Afterwards, any program you run can read everything you type on this keyboard, and can type
+                  for you.</strong
+                >
+              </p>
+              <div class="actions">
+                <button type="button" id="allow-keys">Allow, and ask for my password</button>
+              </div>
+            </div>
             <h2>Held keys</h2>
             <p class="quiet">
               Give a key a second job while you hold it: another key, or a layer that changes other keys.

@@ -13,6 +13,13 @@ import (
 // KeyChanger applies rules to typed keys until ctx ends.
 type KeyChanger func(ctx context.Context, rules remap.Rules, apps <-chan string) error
 
+// TypedKeys is what NCM needs to change typed keys.
+type TypedKeys struct {
+	Change  KeyChanger
+	Allowed func() bool
+	Allow   func(ctx context.Context) error // asks for the password
+}
+
 // changeNothing keeps the simulator and tests away from the real keyboard's typed keys.
 func changeNothing(ctx context.Context, _ remap.Rules, apps <-chan string) error {
 	for {
@@ -33,6 +40,7 @@ type rulesRun struct {
 type RulesStatus struct {
 	Rules     remap.Rules `json:"rules"`
 	Supported bool        `json:"supported"`
+	Allowed   bool        `json:"allowed"`
 	Running   bool        `json:"running"`
 	Problem   string      `json:"problem"`
 	Focus     focus.State `json:"focus"`
@@ -48,6 +56,7 @@ func (a *App) Rules(ctx context.Context) (RulesStatus, error) {
 	s := RulesStatus{
 		Rules:     state.Rules,
 		Supported: remap.Supported,
+		Allowed:   a.typed.Allowed(),
 	}
 	s.Focus, s.Apps = focus.Check(ctx)
 
@@ -196,7 +205,7 @@ func (a *App) followRules(ctx context.Context, run *rulesRun, rules remap.Rules)
 		}()
 	}
 
-	err := a.changeKeys(ctx, rules, apps)
+	err := a.typed.Change(ctx, rules, apps)
 	run.stop()
 
 	a.mu.Lock()

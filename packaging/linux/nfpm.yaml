@@ -25,7 +25,7 @@ contents:
   - dst: /usr/share/ncm
     type: dir
   # Not active here. It exposes typed keys to every program, so people install it themselves.
-  - src: packaging/linux/71-noir-timeless82-keys.rules
+  - src: internal/remap/71-noir-timeless82-keys.rules
     dst: /usr/share/ncm/71-noir-timeless82-keys.rules
   - src: packaging/linux/apparmor-profile
     dst: /etc/apparmor.d/ncm-desktop
@@ -45,6 +45,7 @@ overrides:
       - gstreamer1.0-pipewire
       - gstreamer1.0-plugins-base
       - gstreamer1.0-tools
+      - pkexec
       - pulseaudio-utils
   rpm:
     depends:
@@ -55,6 +56,7 @@ overrides:
       - gstreamer1
       - gstreamer1-plugins-base
       - pipewire-gstreamer
+      - polkit
       - pulseaudio-utils
   archlinux:
     depends:
@@ -66,3 +68,4 @@ overrides:
       - "gst-plugins-base: lights that follow the screen"
       - "gstreamer: lights that follow the screen"
       - "libpulse: lights that follow music"
+      - "polkit: the button that allows key rules"

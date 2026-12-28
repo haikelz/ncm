@@ -482,7 +482,8 @@ function drawRules() {
   $("apps").replaceChildren(...rules.apps.map(drawApp));
 }
 function drawRulesStatus() {
-  const { supported, running, problem, focus, apps } = rulesStatus;
+  const { supported, allowed, running, problem, focus, apps } = rulesStatus;
+  $("allow").hidden = allowed;
   $("rules-unsupported").hidden = supported;
   $("rules-body").hidden = !supported;
   $("focus-setup").hidden = !(focus in focusHelp);
@@ -527,6 +528,8 @@ $("toggle-rules").onclick = () => {
     if (!rulesStatus.running) throw new Error(rulesStatus.problem);
   });
 };
+$("allow-keys").onclick = () =>
+  changeRules("NCM may change typed keys now.", () => api("POST", "rules/allow"));
 $("install-focus").onclick = () =>
   changeRules("Extension installed. Log out and in again to load it.", () => api("POST", "focus"));
 

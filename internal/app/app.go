@@ -114,7 +114,7 @@ type App struct {
 	display        *displayRun
 	displayProblem string
 
-	changeKeys   KeyChanger
+	typed        TypedKeys
 	rules        *rulesRun
 	rulesProblem string
 }
@@ -136,7 +136,11 @@ func Default(sim bool) (*App, error) {
 	}
 
 	a := New(filepath.Join(dir, "ncm"), Hardware)
-	a.changeKeys = remap.Run
+	a.typed = TypedKeys{
+		Change:  remap.Run,
+		Allowed: remap.Allowed,
+		Allow:   remap.Allow,
+	}
 
 	return a, nil
 }
@@ -144,9 +148,13 @@ func Default(sim bool) (*App, error) {
 // New returns an app that saves rules but does not change typed keys.
 func New(dir string, connect Connector) *App {
 	return &App{
-		dir:        dir,
-		connect:    connect,
-		changeKeys: changeNothing,
+		dir:     dir,
+		connect: connect,
+		typed: TypedKeys{
+			Change:  changeNothing,
+			Allowed: func() bool { return true },
+			Allow:   func(context.Context) error { return nil },
+		},
 	}
 }
 

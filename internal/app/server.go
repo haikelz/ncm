@@ -96,6 +96,7 @@ func (a *App) Handler() (http.Handler, error) {
 	mux.Handle("GET /api/rules", endpoint(a.getRules))
 	mux.Handle("PUT /api/rules", endpoint(a.putRules))
 	mux.Handle("PUT /api/rules/on", endpoint(a.putRulesOn))
+	mux.Handle("POST /api/rules/allow", endpoint(a.postRulesAllow))
 	mux.Handle("POST /api/focus", endpoint(a.postFocus))
 	mux.Handle("PUT /api/clock", endpoint(a.putClock))
 	mux.Handle("POST /api/screen/preview", endpoint(previewScreen))
@@ -266,6 +267,10 @@ func (a *App) putRulesOn(r *http.Request) (any, error) {
 	}
 
 	return nil, a.StopRules()
+}
+
+func (a *App) postRulesAllow(r *http.Request) (any, error) {
+	return nil, a.typed.Allow(r.Context())
 }
 
 func (a *App) postFocus(r *http.Request) (any, error) {

@@ -160,23 +160,31 @@ NCM is open.
 > After step 1, any program you run can read everything you type on this keyboard, and can type for you. Skip rules for
 > keys if you do not want that. Everything else in NCM works without step 1.
 
-1. In a terminal, give NCM access to the keys you type. You do this once:
-
-   ```sh
-   sudo cp /usr/share/ncm/71-noir-timeless82-keys.rules /etc/udev/rules.d/
-   sudo udevadm control --reload
-   sudo modprobe uinput
-   sudo udevadm trigger --name-match=uinput
-   ```
-
-   Then unplug the keyboard's cable and plug it back in.
-2. Open **Rules**, press **Add a held key** and choose what the key does when tapped and when held.
+1. Open **Rules** and press **Allow, and ask for my password**. You do this once. When NCM already has the permission,
+   the button is not there.
+2. Press **Add a held key** and choose what the key does when tapped and when held.
 3. Press **Turn key rules on**, which also saves them. NCM turns them on again each time you open it, until you turn
    them off.
 
 A key counts as held after 0.2 seconds, or sooner if you press and release another key meanwhile.
 
+If you unplug the cable, the rules stop. Turn them on again after you plug it back in.
+
 To undo step 1, delete `/etc/udev/rules.d/71-noir-timeless82-keys.rules` and restart the computer.
+
+<details>
+<summary>Do step 1 in a terminal instead</summary>
+
+```sh
+sudo cp /usr/share/ncm/71-noir-timeless82-keys.rules /etc/udev/rules.d/
+sudo udevadm control --reload
+sudo modprobe uinput
+sudo udevadm trigger --sysname-match=uinput
+```
+
+Then unplug the keyboard's cable and plug it back in.
+
+</details>
 
 ### Change keys and lights for each app
 
@@ -253,6 +261,7 @@ are not drawn correctly.
 | "NCM has no permission to open the keyboard" (Linux) | Unplug the cable and plug it back in. If you built NCM yourself, do step 3 of [Build and install from source](#build-and-install-from-source). |
 | "macOS blocks NCM from the keyboard" | Allow NCM under Input Monitoring, then quit and reopen it. |
 | "NCM has no permission to change typed keys" | Do step 1 of [Change keys with rules](#change-keys-with-rules). |
+| "The permission is set, but not active yet" | Unplug the cable and plug it back in. |
 | "Another program already changes this keyboard's keys" | Close other key remappers, such as keyd, kanata or Input Remapper. |
 | "NCM cannot see which app is in front" | Follow the [setup for apps](#change-keys-and-lights-for-each-app). Log out and in after you install the extension. |
 | "The display changed 100 times today" | Wait until tomorrow. You can still send your own pictures. |
@@ -315,8 +324,8 @@ Do this only if there is no download for your system.
    sudo udevadm control --reload
    ```
 
-`make install` puts NCM in `~/.local`, and `make uninstall` removes it. For [key rules](#change-keys-with-rules), copy
-`packaging/linux/71-noir-timeless82-keys.rules` instead of the file in `/usr/share/ncm`.
+`make install` puts NCM in `~/.local`, and `make uninstall` removes it. To allow [key rules](#change-keys-with-rules) in a
+terminal, copy `internal/remap/71-noir-timeless82-keys.rules` instead of the file in `/usr/share/ncm`.
 
 ## Develop NCM
 

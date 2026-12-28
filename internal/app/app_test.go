@@ -317,7 +317,7 @@ func TestRulesRunAndResume(t *testing.T) {
 	a, _ := newSimApp(t, 0x0106)
 	started := make(chan remap.Rules, 4)
 	watch := func(a *App) {
-		a.changeKeys = func(ctx context.Context, r remap.Rules, _ <-chan string) error {
+		a.typed.Change = func(ctx context.Context, r remap.Rules, _ <-chan string) error {
 			started <- r
 			<-ctx.Done()
 
