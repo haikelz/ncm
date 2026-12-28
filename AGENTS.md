@@ -18,7 +18,7 @@ and `docs/PROTOCOL.md` the keyboard's commands.
 NCM has no database and no accounts, so the layers below map to its packages: the page's handlers are in
 `internal/app/server.go`, the domain logic in the other files of `internal/app`, and access to the keyboard in
 `internal/noir`. `app.go` holds settings and backups, `live.go` live lights, `display.go` the live display, and
-`rules.go` the rules for typed keys.
+`rules.go` the rules for typed keys. `setup.go` holds setup files.
 
 ## Commands
 

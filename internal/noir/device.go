@@ -285,6 +285,12 @@ func (d *Device) writeKeymap(ctx context.Context, table []byte) error {
 	return nil
 }
 
+func (d *Device) CheckMacros(macros []Macro) error {
+	_, err := encodeMacros(macros, d.MacroCapacity())
+
+	return err
+}
+
 // SetMacros replaces the whole macro memory.
 func (d *Device) SetMacros(ctx context.Context, macros []Macro) error {
 	b, err := encodeMacros(macros, d.MacroCapacity())

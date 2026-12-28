@@ -200,6 +200,70 @@ func TestMacroChangeKeepsKeysOnTheRightMacro(t *testing.T) {
 	}
 }
 
+func TestSetupMovesToAnotherKeyboard(t *testing.T) {
+	from, sim := newSimApp(t, 0x0106)
+	copy(sim.Keys[0][:], []byte{0x20, 0x03, 0x04}) // an action NCM cannot name
+	macro := noir.Macro{Name: "hi", Events: []noir.MacroEvent{{Input: "H", Down: true}, {Input: "H"}}}
+	must(t, from.SetMacros(t.Context(), []noir.Macro{macro}, nil))
+	must(t, from.SetKeymap(t.Context(), map[int]string{63: "Esc", 1: "Macro:hi:x3"}))
+	must(t, from.SetColors(t.Context(), 0, map[int]noir.RGB{0: {1, 2, 3}}))
+	must(t, from.UpdateSettings(t.Context(), func(s *noir.Settings) error {
+		s.Mode = 19
+		s.PollingHz = 125
+
+		return nil
+	}))
+	file, err := from.Setup(t.Context())
+	must(t, err)
+
+	to, other := newSimApp(t, 0x0106)
+	polling := other.Config[0x16]
+	must(t, to.UseSetup(t.Context(), file))
+	if other.Keys != sim.Keys || other.Macros != sim.Macros || other.Colors != sim.Colors || other.Config[1] != 19 {
+		t.Error("the other keyboard has a different setup")
+	}
+	if other.Config[0x16] != polling {
+		t.Error("the setup changed a setting that is not part of it")
+	}
+
+	// Each use saves a backup, and a bad file changes nothing.
+	must(t, to.UseSetup(t.Context(), file))
+	files, err := filepath.Glob(filepath.Join(to.dir, "backups", "*.json"))
+	must(t, err)
+	if len(files) != 2 {
+		t.Errorf("%d backups", len(files))
+	}
+	must(t, to.SetMacros(t.Context(), nil, nil))
+	must(t, to.UpdateSettings(t.Context(), func(s *noir.Settings) error {
+		s.Mode = 6
+
+		return nil
+	}))
+	keys, macros, config := other.Keys, other.Macros, other.Config
+	for _, change := range [][2]string{
+		{`"63": "Esc"`, `"63": "Nope"`},
+		{`"63": "Esc"`, `"110": "Esc"`},
+		{`"63": "Esc"`, `"63": "Unknown:200304"`},
+		{`"115": "#`, `"999": "#`},
+		{`"brightness": `, `"brightness": 9`},
+		{`"input": "H"`, `"input": "Mouse:nose"`},
+		{`"timeless82Setup": 1`, `"timeless82Setup": 2`},
+		{`"timeless82Setup": 1`, `"created": 1`},
+	} {
+		bad := strings.Replace(string(file), change[0], change[1], 1)
+		if bad == string(file) {
+			t.Fatalf("the file has no %s", change[0])
+		}
+		if to.UseSetup(t.Context(), []byte(bad)) == nil {
+			t.Errorf("%s was accepted", change[1])
+		}
+	}
+	copy(config[0x23:], other.Config[0x23:0x26]) // the clock
+	if other.Keys != keys || other.Macros != macros || other.Config != config {
+		t.Error("a refused setup changed the keyboard")
+	}
+}
+
 func TestTwoProcessesShareTheRecord(t *testing.T) {
 	a, sim := newSimApp(t, 0x0106)
 	other := New(a.dir, connectTo(sim, 0x0106))

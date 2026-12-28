@@ -166,3 +166,15 @@ func parseUnknown(s string, size int) ([]byte, bool) {
 
 	return b, err == nil && len(b) == size
 }
+
+// WithoutUnknown drops the actions that make sense only on the keyboard they came from.
+func WithoutUnknown(actions map[int]string) map[int]string {
+	out := map[int]string{}
+	for id, a := range actions {
+		if !strings.HasPrefix(a, unknownPrefix) {
+			out[id] = a
+		}
+	}
+
+	return out
+}

@@ -104,6 +104,8 @@ func (a *App) Handler() (http.Handler, error) {
 	mux.Handle("POST /api/screen/save", endpoint(saveScreen))
 	mux.Handle("POST /api/backup", endpoint(a.postBackup))
 	mux.Handle("PUT /api/restore", endpoint(a.putRestore))
+	mux.Handle("POST /api/setup", endpoint(a.postSetup))
+	mux.Handle("PUT /api/setup", endpoint(a.putSetup))
 
 	// CrossOriginProtection stops other websites from sending changes. The host check stops
 	// a site that points its own name at 127.0.0.1 from reading the API.
@@ -374,7 +376,7 @@ func saveScreen(r *http.Request) (any, error) {
 		return nil, errInvalidRequest
 	}
 
-	path, err := savePicture(picture)
+	path, err := saveDownload("", ".png", picture)
 	if err != nil {
 		return nil, err
 	}
@@ -382,9 +384,9 @@ func saveScreen(r *http.Request) (any, error) {
 	return map[string]string{"path": path}, nil
 }
 
-// savePicture writes a PNG to the Downloads folder. The page cannot do this itself, because the
+// saveDownload writes a file to the Downloads folder. The page cannot do this itself, because the
 // app windows have no download manager.
-func savePicture(picture []byte) (string, error) {
+func saveDownload(kind string, extension string, data []byte) (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", fmt.Errorf("find home folder: %w", err)
@@ -395,9 +397,9 @@ func savePicture(picture []byte) (string, error) {
 		return "", fmt.Errorf("create Downloads folder: %w", err)
 	}
 
-	path := filepath.Join(dir, "timeless82-"+time.Now().Format("2006-01-02T15-04-05.000")+".png")
-	if err := os.WriteFile(path, picture, 0o644); err != nil {
-		return "", fmt.Errorf("save picture: %w", err)
+	path := filepath.Join(dir, "timeless82-"+kind+time.Now().Format("2006-01-02T15-04-05.000")+extension)
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		return "", fmt.Errorf("save download: %w", err)
 	}
 
 	return path, nil
@@ -422,6 +424,29 @@ func (a *App) putRestore(r *http.Request) (any, error) {
 	}
 
 	return nil, a.Restore(r.Context(), backup)
+}
+
+func (a *App) postSetup(r *http.Request) (any, error) {
+	setup, err := a.Setup(r.Context())
+	if err != nil {
+		return nil, err
+	}
+
+	path, err := saveDownload("setup-", ".json", setup)
+	if err != nil {
+		return nil, err
+	}
+
+	return map[string]string{"path": path}, nil
+}
+
+func (a *App) putSetup(r *http.Request) (any, error) {
+	setup, err := io.ReadAll(r.Body)
+	if err != nil {
+		return nil, errInvalidRequest
+	}
+
+	return nil, a.UseSetup(r.Context(), setup)
 }
 
 func decode(r *http.Request, v any) error {

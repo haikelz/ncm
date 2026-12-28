@@ -33,6 +33,8 @@ Usage:
   ncm clock                                   set the display clock to this computer's time
   ncm backup                                  save the settings, keys, macros and key colors
   ncm restore FILE                            bring a backup back
+  ncm export FILE                             save the lights, keys and macros to share them
+  ncm import FILE                             use such a file; saves a backup first
 `
 
 func main() {
@@ -85,6 +87,10 @@ func run(ctx context.Context, args []string) error {
 		return backup(ctx, a)
 	case "restore":
 		return restore(ctx, a, args)
+	case "export":
+		return export(ctx, a, args)
+	case "import":
+		return useSetup(ctx, a, args)
 	case "help", "-h", "--help":
 		fmt.Print(usage)
 		return nil
@@ -421,4 +427,30 @@ func restore(ctx context.Context, a *app.App, args []string) error {
 	}
 
 	return a.Restore(ctx, saved)
+}
+
+func export(ctx context.Context, a *app.App, args []string) error {
+	if len(args) != 1 {
+		return errors.New("usage: ncm export FILE")
+	}
+
+	setup, err := a.Setup(ctx)
+	if err != nil {
+		return err
+	}
+
+	return os.WriteFile(args[0], setup, 0o644)
+}
+
+func useSetup(ctx context.Context, a *app.App, args []string) error {
+	if len(args) != 1 {
+		return errors.New("usage: ncm import FILE")
+	}
+
+	setup, err := os.ReadFile(args[0])
+	if err != nil {
+		return err
+	}
+
+	return a.UseSetup(ctx, setup)
 }

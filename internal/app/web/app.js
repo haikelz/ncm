@@ -1069,6 +1069,26 @@ $("restore").addEventListener("change", async (e) => {
   load();
 });
 
+$("save-setup").onclick = async () => {
+  try {
+    toast("Saved to " + (await api("POST", "setup")).path);
+  } catch (e) {
+    toast(e.message);
+  }
+};
+$("use-setup").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (
+    !file ||
+    !confirm(`Use ${file.name}? This replaces your lights, keys and macros. NCM saves a backup first.`)
+  )
+    return;
+
+  await change("The keyboard has the new setup.", () => api("PUT", "setup", file));
+  load();
+});
+
 // Tabs
 
 const tabs = [...document.querySelectorAll("[role=tab]")];

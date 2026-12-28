@@ -45,6 +45,7 @@ connection. NCM is an independent project and is not made by Noir.
 | Display | The status screen and three built-in animations | Not yet |
 | Settings | Polling rate, N-key rollover, Windows key lock, WASD swap, clock | Partly |
 | Settings, Backup | Saves and restores settings, keys, macros and key colors | Saving works; restoring keys, macros and colors is not tried yet |
+| Settings, Share | Puts lights, keys and macros in one file for another Timeless82 | Not yet |
 
 "Not yet" means that the feature works with NCM's simulated keyboard only. **The macOS app opens
 on a Mac, but nobody has tried it with a keyboard there yet.** On macOS, live lights and the live display can follow CPU load only, and there are no rules.
@@ -243,6 +244,16 @@ are not drawn correctly.
 | Swap WASD and arrows | Makes W, A, S and D work as arrow keys, and the reverse. |
 | Display clock | Sets the keyboard's clock to your computer's time. |
 
+### Share your setup
+
+Open **Settings** and press **Save a setup file**. The file goes to your Downloads folder. It holds your lights, the color
+set in use, your keys and your macros. It leaves out actions marked Unknown, pictures, rules and other settings.
+
+To use a file, press **Use a setup file**. It replaces those parts on your keyboard, after NCM saves a backup.
+
+> [!WARNING]
+> A macro can type anything on your computer. Use only setup files from people you trust.
+
 ## Keep your settings safe
 
 - **NCM saves a backup before its first change each time you open it.** You can also save one under **Settings**.
@@ -251,6 +262,7 @@ are not drawn correctly.
 - A backup holds the keyboard's settings, keymap, macros and key colors, including what the Windows software wrote. It
   does not hold the pictures on the display. Restoring one does not change your rules.
 - NCM changes only keyboards that it recognizes: firmware 1.06 with the expected keys. It never changes the firmware.
+- To give your setup to someone else, use a [setup file](#share-your-setup). A backup fits only your own keyboard.
 - NCM's page opens only on your own computer and refuses requests from other websites.
 
 ## Fix a problem
@@ -301,6 +313,7 @@ The Linux packages also install the `ncm` command. Start with `probe`, which cha
 | `ncm screen picture.png` | Sends a picture or GIF to the display |
 | `ncm clock` | Sets the display's clock |
 | `ncm backup`, `ncm restore FILE` | Saves or restores settings, keys, macros and key colors |
+| `ncm export FILE`, `ncm import FILE` | Saves a setup file to share, or uses one |
 | `ncm help` | Lists every command and option |
 
 ## Build and install from source
