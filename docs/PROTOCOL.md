@@ -91,13 +91,14 @@ memory size in blocks of 128 bytes.
 Battery replies hold the percentage in byte 0 and the power state in byte 1, where 1 means charging
 (app: `436ce0`). A real keyboard answered `4f 01 00 00 00 00`.
 
-NCM reads `08`, `0a` and `14` for each backup, so a backup also holds what another program wrote. On a real
+NCM reads `08`, `0a` and `14` for each backup and each time its page opens, so both hold what another program wrote. On a real
 keyboard the keymap matched the factory table at 122 of 128 positions. The other six are not keys of the 82-key
 board: position 72 held `00 88 60`, and positions 78, 79 and 81 to 83 held `20 00 00`.
 
 Command `07` returns the factory key table and not the current one (firmware: it reads the table that a
 factory reset copies from, and nothing writes to that table). NCM depends on this: it finds each key's
-position by its factory binding and builds new tables from that table.
+position by its factory binding. A new keymap starts from the current one, so positions without a key keep their
+bytes.
 
 ## Power and connection mode (firmware)
 
@@ -180,6 +181,8 @@ Macro memory is written as a whole. All numbers have the low byte first.
 
 An event is a 2-byte delay in ms, a type and a code. Type 10 is a key, 9 a modifier and 1 a mouse
 button. Bit 7 of the type is set for a press.
+
+The keyboard stores no names. NCM finds a macro's name in its own record by comparing the events.
 
 ## Per-key colors (app, firmware)
 

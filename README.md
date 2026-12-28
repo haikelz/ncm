@@ -145,9 +145,8 @@ On macOS, only CPU load is available.
 **Set every key to factory** puts all keys back. The Fn key always keeps its own action, so the keyboard's Fn shortcuts
 keep working.
 
-> [!IMPORTANT]
-> Saving replaces the whole keymap, including changes you made in the Windows software. The page does not show those,
-> but NCM's backup holds them.
+The page reads the keys, macros and colors from the keyboard each time it opens, so it also shows what you changed in the
+Windows software. A key marked **Unknown** has an action that NCM cannot name. NCM keeps it until you choose another one.
 
 ### Change keys with rules
 
@@ -274,7 +273,6 @@ The keyboard itself has no way to do these:
 
 NCM itself does not do these:
 
-- Show a keymap, macros or colors that another program wrote. A backup saves and restores them.
 - Work through the 2.4G dongle. The keyboard's firmware accepts settings that way, but NCM does not support it yet.
 
 ## Use the command line
@@ -358,8 +356,10 @@ unproven. Read [AGENTS.md](AGENTS.md) before you change code.
 
 - The simulator and the code it tests share one reading of the protocol, so passing tests do not prove that reading
   right.
-- The pages show the keymap, macros and colors from `state.json`, next to the backups. It becomes wrong if another
-  program changes the keyboard.
+- The keyboard stores no macro names and only one color set. The names and the other four sets are in `state.json`, next
+  to the backups. A macro that another program wrote is called Macro 1, Macro 2 and so on.
+- The page reads the keyboard when it opens. If another program changes the keyboard after that, reload the page before
+  you save.
 - Rules name keys by what they type from the factory, so a rule for Caps Lock does not apply after the keymap changes
   that key.
 - The key layout in `internal/noir/keys.go` covers only the 82-key ANSI board.

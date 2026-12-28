@@ -28,8 +28,8 @@ var (
 	ErrRecord = errors.New("the keyboard was changed, but NCM could not record it")
 )
 
-// State holds what NCM wrote, in the form the page edits. The keyboard has room for one color
-// set, so the other sets exist only here.
+// State is NCM's own record. The keyboard has room for one color set and no macro names, so the
+// other sets and the names exist only here.
 type State struct {
 	Factory []byte                   `json:"factory,omitempty"`
 	Keymap  map[int]string           `json:"keymap,omitempty"`
@@ -41,6 +41,13 @@ type State struct {
 
 	DisplayDay     string `json:"displayDay,omitempty"`
 	DisplayUpdates int    `json:"displayUpdates,omitempty"`
+}
+
+// Contents is what the keyboard holds now. Colors also has the sets that exist only in State.
+type Contents struct {
+	Keymap map[int]string           `json:"keymap"`
+	Macros []noir.Macro             `json:"macros"`
+	Colors map[int]map[int]noir.RGB `json:"colors"`
 }
 
 // Backup has no Memory when an NCM that could not read it back saved the file.
@@ -303,6 +310,47 @@ func (a *App) Status(ctx context.Context) (Status, error) {
 	return s, err
 }
 
+func (a *App) Contents(ctx context.Context) (Contents, error) {
+	var c Contents
+
+	err := a.read(ctx, func(d *noir.Device) error {
+		s, err := d.Settings(ctx)
+		if err != nil {
+			return err
+		}
+
+		memory, err := d.ReadMemory(ctx)
+		if err != nil {
+			return err
+		}
+
+		now := d.Contents(memory, a.state.Macros)
+		c = Contents{
+			Keymap: now.Keymap,
+			Macros: now.Macros,
+			Colors: withColors(a.state.Colors, s.ColorSlot, now.Colors),
+		}
+
+		return nil
+	})
+
+	return c, err
+}
+
+func withColors(
+	sets map[int]map[int]noir.RGB,
+	slot uint8,
+	colors map[int]noir.RGB,
+) map[int]map[int]noir.RGB {
+	out := maps.Clone(sets)
+	if out == nil {
+		out = map[int]map[int]noir.RGB{}
+	}
+	out[int(slot)] = colors
+
+	return out
+}
+
 func (a *App) Battery(ctx context.Context) (noir.Battery, error) {
 	var b noir.Battery
 
@@ -317,6 +365,7 @@ func (a *App) Battery(ctx context.Context) (noir.Battery, error) {
 }
 
 // UpdateSettings lets change edit the current settings, so a caller can set only some fields.
+// Another color set replaces the one on the keyboard, so NCM records that one first.
 func (a *App) UpdateSettings(ctx context.Context, change func(*noir.Settings) error) error {
 	return a.write(ctx, func(ctx context.Context, d *noir.Device, next *State) error {
 		s, err := d.Settings(ctx)
@@ -333,6 +382,14 @@ func (a *App) UpdateSettings(ctx context.Context, change func(*noir.Settings) er
 		}
 		if s.ColorSlot == shown {
 			return nil
+		}
+
+		memory, err := d.ReadMemory(ctx)
+		if err != nil {
+			return err
+		}
+		if now := d.Contents(memory, nil).Colors; len(now) > 0 {
+			next.Colors = withColors(next.Colors, shown, now)
 		}
 
 		return d.SetColors(ctx, next.Colors[int(s.ColorSlot)])
@@ -400,12 +457,7 @@ func (a *App) SetColors(
 			return err
 		}
 
-		all := maps.Clone(next.Colors)
-		if all == nil {
-			all = map[int]map[int]noir.RGB{}
-		}
-		all[int(slot)] = colors
-		next.Colors = all
+		next.Colors = withColors(next.Colors, slot, colors)
 
 		return nil
 	})

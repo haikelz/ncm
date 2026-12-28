@@ -3,6 +3,8 @@ package noir
 import (
 	"bytes"
 	"encoding/hex"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -227,6 +229,96 @@ func TestKeyWritesAreRefused(t *testing.T) {
 	}
 	if d.SetKeymap(t.Context(), nil, nil) == nil || d.SetColors(t.Context(), nil) == nil {
 		t.Error("wrote to a keyboard with an unexpected key table")
+	}
+}
+
+func TestContentsKeepWhatAnotherProgramWrote(t *testing.T) {
+	s, d := openSim(t)
+	put := func(factory string, now string) {
+		copy(s.Keys[0][bytes.Index(s.factory[:], unhex(t, factory)):], unhex(t, now))
+	}
+	put("20 00 39", "20 02 04") // Caps Lock
+	put("20 00 3a", "30 e9 00") // F1
+	put("20 00 3b", "71 01 05") // F2
+	put("20 00 3c", "70 00 02") // F3
+	put("20 00 3d", "20 03 04") // F4, with two modifiers
+	put("20 00 3e", "70 02 00") // F5, with a macro that does not exist
+	put("20 00 00", "00 88 60") // a position without a key
+	copy(s.Colors[0][81*3:], []byte{4, 5, 6})
+	copy(s.Macros[:], unhex(t, "aa55 2800 0200 00000000000000000000 1400 2400"+
+		"0300 0000 2c01 8a 06 0100 0a 68 0000 81 02"+
+		"0000 0000"))
+
+	read := func(known ...Macro) Contents {
+		m, err := d.ReadMemory(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return d.Contents(m, known)
+	}
+
+	got := read(Macro{Name: "gone", Events: []MacroEvent{{Input: "A"}}}, Macro{Name: "empty"})
+	want := map[int]string{
+		63: "LShift+A",
+		1:  "VolumeUp",
+		2:  "Macro:empty:x5",
+		3:  "Macro:Macro 1:while-pressed",
+		4:  "Unknown:200304",
+		5:  "Unknown:700200",
+	}
+	if !maps.Equal(got.Keymap, want) {
+		t.Errorf("keymap is %v, want %v", got.Keymap, want)
+	}
+	events := []MacroEvent{
+		{Input: "C", Down: true, DelayMS: 300},
+		{Input: "Unknown:0a68", DelayMS: 1},
+		{Input: "Mouse:right", Down: true},
+	}
+	if len(got.Macros) != 2 || !slices.Equal(got.Macros[0].Events, events) {
+		t.Errorf("macros are %+v", got.Macros)
+	}
+	if got.Colors[115] != (RGB{4, 5, 6}) || len(got.Colors) != 82 {
+		t.Errorf("colors are %v", got.Colors)
+	}
+
+	// Saving what was read, with one more change, must change nothing else.
+	keys, macros := s.Keys[0], s.Macros
+	got.Keymap[6] = "Esc"
+	if err := d.SetMacros(t.Context(), got.Macros); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.SetKeymap(t.Context(), got.Keymap, got.Macros); err != nil {
+		t.Fatal(err)
+	}
+	copy(keys[bytes.Index(s.factory[:], unhex(t, "20 00 3f")):], unhex(t, "20 00 29"))
+	if s.Keys[0] != keys || s.Macros != macros {
+		t.Error("saving changed more than one key")
+	}
+
+	got.Keymap[7] = "Unknown:200304"
+	if d.SetKeymap(t.Context(), got.Keymap, got.Macros) == nil {
+		t.Error("a key got an action that NCM does not know")
+	}
+
+	s.Macros[0x10] = 0xff
+	s.Macros[0x11] = 0xff
+	if got := read(); got.Macros != nil {
+		t.Errorf("damaged macros are read as %+v", got.Macros)
+	}
+}
+
+func TestEveryActionReadsBackAsWritten(t *testing.T) {
+	macros := []Macro{{Name: "one"}, {Name: "two"}}
+	for _, kind := range []byte{0x00, bindKey, bindMedia, bindSystem, bindMacro, bindMacroN, bindFn} {
+		for _, second := range []byte{0, 1, 2, 3, 0x40, 0x83, 0xe9} {
+			for third := range 256 {
+				b := binding{kind, second, byte(third)}
+				if got, err := parseAction(formatAction(b, macros), macros); err != nil || got != b {
+					t.Fatalf("% x became %q, and that % x, %v", b, formatAction(b, macros), got, err)
+				}
+			}
+		}
 	}
 }
 

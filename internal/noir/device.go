@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -231,7 +232,8 @@ func (d *Device) RestoreConfig(
 	})
 }
 
-// SetKeymap writes the whole key table: the factory table with these keys replaced.
+// SetKeymap gives every key its action, or its factory action when it has none. Table positions
+// without a key stay as they are.
 func (d *Device) SetKeymap(
 	ctx context.Context,
 	actions map[int]string,
@@ -240,23 +242,34 @@ func (d *Device) SetKeymap(
 	if err := d.checkKeys(); err != nil {
 		return err
 	}
+	if err := CheckKeymap(actions, macros); err != nil {
+		return err
+	}
 
-	table := slices.Clone(d.factory)
-	for id, action := range actions {
-		s, ok := d.slots[id]
+	now, err := d.c.read(ctx, cmdReadKeys, d.profile*tableLen, len(d.factory))
+	if err != nil {
+		return fmt.Errorf("read keymap: %w", err)
+	}
+
+	table := slices.Clone(now)
+	for _, k := range Keys {
+		at := d.slots[k.ID].position * 3
+		copy(table[at:], d.factory[at:at+3])
+
+		action, ok := actions[k.ID]
 		if !ok {
-			return Refuse("there is no key with ID %d", id)
-		}
-		if id == keyFn {
-			return Refuse("the Fn key cannot be remapped, because its shortcuts are the way back without NCM")
+			continue
 		}
 
 		b, err := parseAction(action, macros)
 		if err != nil {
 			return err
 		}
+		if strings.HasPrefix(action, unknownPrefix) && b != binding(now[at:at+3]) {
+			return Refuse("the %s key can keep an action that NCM does not know, but not get a new one", k.Default)
+		}
 
-		copy(table[s.position*3:], b[:])
+		copy(table[at:], b[:])
 	}
 
 	return d.writeKeymap(ctx, table)
@@ -298,12 +311,13 @@ func (d *Device) SetColors(ctx context.Context, colors map[int]RGB) error {
 		return err
 	}
 
+	if err := CheckColors(colors); err != nil {
+		return err
+	}
+
 	buf := make([]byte, d.keyCount()*3)
 	for id, c := range colors {
-		s, ok := d.slots[id]
-		if !ok {
-			return Refuse("there is no key with ID %d", id)
-		}
+		s := d.slots[id]
 		if s.led*3+3 > len(buf) {
 			return Refuse("key %d has no light", id)
 		}

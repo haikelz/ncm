@@ -26,6 +26,7 @@ const (
 	macroDown     = 0x80
 	macroHeader   = 16
 	macroBlock    = 128
+	mousePrefix   = "Mouse:"
 )
 
 var mouseButtons = map[string]byte{"left": 1, "right": 2, "middle": 4, "back": 8, "forward": 16}
@@ -35,8 +36,8 @@ func (e MacroEvent) encode() ([4]byte, error) {
 		return [4]byte{}, Refuse("a delay of %d ms is outside 0 to 65535", e.DelayMS)
 	}
 
-	kind, code := e.input()
-	if code == 0 {
+	kind, code, ok := e.input()
+	if !ok {
 		return [4]byte{}, Refuse("a macro cannot contain %q", e.Input)
 	}
 	if e.Down {
@@ -46,21 +47,26 @@ func (e MacroEvent) encode() ([4]byte, error) {
 	return [4]byte{byte(e.DelayMS), byte(e.DelayMS >> 8), kind, code}, nil
 }
 
-// input returns code 0 when a macro cannot hold the input.
-func (e MacroEvent) input() (kind byte, code byte) {
-	if button, ok := strings.CutPrefix(e.Input, "Mouse:"); ok {
-		return macroMouse, mouseButtons[button]
+// input reports false when a macro cannot hold the input.
+func (e MacroEvent) input() (kind byte, code byte, ok bool) {
+	if raw, ok := parseUnknown(e.Input, 2); ok {
+		return raw[0], raw[1], raw[0] == macroMouse || raw[0] == macroModifier || raw[0] == macroKey
+	}
+	if button, ok := strings.CutPrefix(e.Input, mousePrefix); ok {
+		code, ok = mouseButtons[button]
+
+		return macroMouse, code, ok
 	}
 
 	b, ok := lookupBinding(e.Input)
 	if !ok || b.Bytes[0] != bindKey {
-		return 0, 0
+		return 0, 0, false
 	}
 	if b.Group == groupModifiers {
-		return macroModifier, b.Bytes[1]
+		return macroModifier, b.Bytes[1], true
 	}
 
-	return macroKey, b.Bytes[2]
+	return macroKey, b.Bytes[2], b.Bytes[2] != 0
 }
 
 func macroMemorySize(macros []Macro) (int, error) {

@@ -12,6 +12,7 @@ let colors;
 let macros;
 let keymap;
 let savedKeymap; // what the keyboard has; keymap includes unsaved edits
+const unknown = "Unknown:"; // before an action that NCM keeps but cannot name
 let tab = "light";
 let selectedKey = null;
 let macroIndex = -1;
@@ -70,6 +71,10 @@ async function loadStatus() {
     status = null;
     notice(e.message, true);
   }
+  showDevice();
+}
+
+function showDevice() {
   $("device").textContent = status
     ? `Firmware ${status.version} · profile ${status.profile + 1}`
     : "Not connected";
@@ -78,12 +83,22 @@ async function loadStatus() {
 async function load() {
   setBusy(true);
   await loadStatus();
-  if (status) fillSettings();
-  const state = await api("GET", "state").catch((e) => (toast(e.message), {}));
-  keymap = state.keymap ?? {};
+  let contents = {};
+  if (status) {
+    fillSettings();
+    try {
+      contents = await api("GET", "contents");
+    } catch (e) {
+      // Without the real contents, saving would replace them with an empty page.
+      status = null;
+      showDevice();
+      notice(e.message, true);
+    }
+  }
+  keymap = contents.keymap ?? {};
   savedKeymap = { ...keymap };
-  macros = state.macros ?? [];
-  colors = state.colors ?? {};
+  macros = contents.macros ?? [];
+  colors = contents.colors ?? {};
   macroIndex = macros.length ? 0 : -1;
   setBusy(false);
   drawBoard();
@@ -122,14 +137,16 @@ function readForm(form) {
 const slot = () => $("light-form").elements.colorSlot.value || "0";
 const isCustom = () => Number($("light-form").elements.mode.value) === catalog.customMode;
 
+const shortName = (action) => (action.startsWith(unknown) ? "Unknown" : action);
+
 function drawBoard() {
   const [left, top, width, height] = [82, 7, 513, 206];
   $("board").replaceChildren(
     ...catalog.keys.map((k) => {
       const action = tab === "keys" ? keymap[k.id] : undefined;
-      const b = el("button", { type: "button", className: "key", textContent: action ?? k.label });
+      const b = el("button", { type: "button", className: "key", textContent: shortName(action ?? k.label) });
       b.dataset.id = k.id;
-      b.title = action ? `${k.default}: ${action}` : k.default;
+      b.title = action ? `${k.default}: ${shortName(action)}` : k.default;
       b.setAttribute("aria-label", b.title);
       b.classList.toggle("changed", Boolean(action));
       if (tab === "keys") b.setAttribute("aria-pressed", k.id === selectedKey);
@@ -247,7 +264,9 @@ function showKey() {
     { label: "Macros" },
     ...macros.map((m) => option("Macro:" + m.name, m.name)),
   );
+  const saved = savedKeymap[selectedKey];
   f.action.replaceChildren(
+    ...(saved?.startsWith(unknown) ? [option(saved, "Unknown to NCM, kept as it is")] : []),
     ...catalog.actions.map((g) => el("optgroup", { label: g.name }, ...g.actions.map((a) => option(a)))),
     macroGroup,
   );
@@ -606,7 +625,7 @@ function drawMacros() {
       return el(
         "tr",
         {},
-        el("td", { textContent: e.input }),
+        el("td", { textContent: shortName(e.input) }),
         el("td", { textContent: e.down ? "Press" : "Release" }),
         el("td", {}, delay),
         el("td", {}, remove),

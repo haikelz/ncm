@@ -43,6 +43,7 @@ Try changes with `ncm serve --sim`. The simulator never touches a real keyboard.
 - Ask the owner before you send a command to the real keyboard that NCM has not sent before.
 - Never send command `04` or a firmware update command. They can damage the keyboard.
 - Send changes only through `App.write`. It checks the firmware version and saves a backup first.
+- Keep bytes that NCM cannot name. `Device.Contents` marks them with `Unknown:`, and saving writes them back.
 - Text for the person using NCM goes through `noir.Refuse` or `internal/app/message.go`. The page never shows
   another error's text.
 - Live lights use `Device.Paint`, which writes only working memory. A live display erases flash for each picture,

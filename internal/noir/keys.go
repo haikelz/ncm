@@ -130,6 +130,9 @@ var macroTriggers = []string{"normal", "until-release", "while-pressed", "releas
 // parseAction turns "A", "LCtrl+C", "VolumeUp", "None" or "Macro:Name:trigger" into bytes.
 // A macro trigger is one of macroTriggers or a repeat count such as "x3".
 func parseAction(s string, macros []Macro) (binding, error) {
+	if raw, ok := parseUnknown(s, len(binding{})); ok {
+		return binding(raw), nil
+	}
 	if macro, ok := strings.CutPrefix(s, macroPrefix); ok {
 		return parseMacroAction(macro, macros)
 	}
@@ -243,12 +246,37 @@ func buildKeys() []Key {
 	return keys
 }
 
-// CheckKeymap reports the first action that is unknown or names a missing macro.
+// CheckKeymap reports the first key that cannot change, and the first action that is unknown or
+// names a missing macro.
 func CheckKeymap(actions map[int]string, macros []Macro) error {
-	for _, a := range actions {
+	for id, a := range actions {
+		if err := checkKey(id); err != nil {
+			return err
+		}
+		if id == keyFn {
+			return Refuse("the Fn key cannot be remapped, because its shortcuts are the way back without NCM")
+		}
 		if _, err := parseAction(a, macros); err != nil {
 			return err
 		}
+	}
+
+	return nil
+}
+
+func CheckColors(colors map[int]RGB) error {
+	for id := range colors {
+		if err := checkKey(id); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func checkKey(id int) error {
+	if !slices.ContainsFunc(Keys, func(k Key) bool { return k.ID == id }) {
+		return Refuse("there is no key with ID %d", id)
 	}
 
 	return nil

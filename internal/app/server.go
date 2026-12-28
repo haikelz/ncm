@@ -83,7 +83,7 @@ func (a *App) Handler() (http.Handler, error) {
 	mux.Handle("GET /", http.FileServerFS(web))
 	mux.Handle("GET /api/catalog", endpoint(getCatalog))
 	mux.Handle("GET /api/status", endpoint(a.getStatus))
-	mux.Handle("GET /api/state", endpoint(a.getState))
+	mux.Handle("GET /api/contents", endpoint(a.getContents))
 	mux.Handle("GET /api/battery", endpoint(a.getBattery))
 	mux.Handle("PUT /api/settings", endpoint(a.putSettings))
 	mux.Handle("PUT /api/keymap", endpoint(a.putKeymap))
@@ -152,8 +152,8 @@ func (a *App) getStatus(r *http.Request) (any, error) {
 	return s, nil
 }
 
-func (a *App) getState(*http.Request) (any, error) {
-	return a.State()
+func (a *App) getContents(r *http.Request) (any, error) {
+	return a.Contents(r.Context())
 }
 
 func (a *App) getBattery(r *http.Request) (any, error) {

@@ -155,6 +155,29 @@ func TestChosenColorSetIsTheOneOnTheKeyboard(t *testing.T) {
 	}
 }
 
+func TestAnotherProgramsColorsAreShownAndKept(t *testing.T) {
+	a, sim := newSimApp(t, 0x0106)
+	must(t, a.SetColors(t.Context(), 1, map[int]noir.RGB{0: {1, 1, 1}}))
+	copy(sim.Colors[0][:], []byte{7, 8, 9})
+
+	c, err := a.Contents(t.Context())
+	must(t, err)
+	if c.Colors[1][0] != (noir.RGB{7, 8, 9}) {
+		t.Errorf("the page shows %v", c.Colors[1][0])
+	}
+
+	for _, slot := range []uint8{2, 1} {
+		must(t, a.UpdateSettings(t.Context(), func(s *noir.Settings) error {
+			s.ColorSlot = slot
+
+			return nil
+		}))
+	}
+	if sim.Colors[0][0] != 7 {
+		t.Error("choosing another color set lost the colors that were on the keyboard")
+	}
+}
+
 func TestMacroChangeKeepsKeysOnTheRightMacro(t *testing.T) {
 	a, sim := newSimApp(t, 0x0106)
 	x := noir.Macro{Name: "x"}
@@ -362,14 +385,14 @@ func TestServerRejectsOtherSites(t *testing.T) {
 			name:   "own page",
 			host:   "127.0.0.1:8282",
 			method: http.MethodGet,
-			path:   "/api/state",
+			path:   "/api/rules",
 			want:   http.StatusOK,
 		},
 		{
 			name:   "other name for this computer",
 			host:   "evil.example:8282",
 			method: http.MethodGet,
-			path:   "/api/state",
+			path:   "/api/rules",
 			want:   http.StatusForbidden,
 		},
 		{
