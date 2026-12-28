@@ -106,6 +106,9 @@ func (a *App) Handler() (http.Handler, error) {
 	mux.Handle("PUT /api/restore", endpoint(a.putRestore))
 	mux.Handle("POST /api/setup", endpoint(a.postSetup))
 	mux.Handle("PUT /api/setup", endpoint(a.putSetup))
+	mux.Handle("GET /api/app", endpoint(a.getApp))
+	mux.Handle("PUT /api/app", endpoint(a.putApp))
+	mux.Handle("GET /api/app/update", endpoint(a.getUpdate))
 
 	// CrossOriginProtection stops other websites from sending changes. The host check stops
 	// a site that points its own name at 127.0.0.1 from reading the API.
@@ -447,6 +450,18 @@ func (a *App) putSetup(r *http.Request) (any, error) {
 	}
 
 	return nil, a.UseSetup(r.Context(), setup)
+}
+
+func (a *App) getApp(*http.Request) (any, error) {
+	return a.About()
+}
+
+func (a *App) putApp(r *http.Request) (any, error) {
+	return nil, a.SetOptions(func(o *Options) error { return decode(r, o) })
+}
+
+func (a *App) getUpdate(r *http.Request) (any, error) {
+	return a.CheckUpdate(r.Context())
 }
 
 func decode(r *http.Request, v any) error {

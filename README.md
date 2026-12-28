@@ -46,6 +46,7 @@ connection. NCM is an independent project and is not made by Noir.
 | Settings | Polling rate, N-key rollover, Windows key lock, WASD swap, clock | Partly |
 | Settings, Backup | Saves and restores settings, keys, macros and key colors | Saving works; restoring keys, macros and colors is not tried yet |
 | Settings, Share | Puts lights, keys and macros in one file for another Timeless82 | Not yet |
+| NCM | New versions | Does not need one |
 
 "Not yet" means that the feature works with NCM's simulated keyboard only. **The macOS app opens
 on a Mac, but nobody has tried it with a keyboard there yet.** On macOS, live lights and the live display can follow CPU load only, and there are no rules.
@@ -77,7 +78,8 @@ You need a 64-bit Intel or AMD computer.
 > The package lets the person at this computer configure the keyboard. The channel that carries settings also carries
 > the keys you type, so any program you run could read them. NCM discards them.
 
-To update NCM, download the new file and repeat step 2. NCM does not update itself.
+To update NCM, download the new file and repeat step 2. NCM does not update itself, but it can
+[tell you about new versions](#hear-about-new-versions).
 
 To remove NCM, run `sudo apt remove ncm`, `sudo dnf remove ncm` or `sudo pacman -R ncm`. Your backups stay in
 `~/.config/ncm`. If you installed the GNOME extension, remove it with
@@ -253,6 +255,12 @@ To use a file, press **Use a setup file**. It replaces those parts on your keybo
 
 > [!WARNING]
 > A macro can type anything on your computer. Use only setup files from people you trust.
+
+### Hear about new versions
+
+Open **NCM** and turn on **Look for a new version when NCM opens**, or press **Look now**. NCM then asks github.com for
+the newest version number and shows a download button when there is one. This is off until you turn it on, and it is the
+only thing NCM uses the internet for.
 
 ## Keep your settings safe
 

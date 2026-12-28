@@ -39,6 +39,8 @@ func run() error {
 		return fmt.Errorf("listen on this computer: %w", err)
 	}
 
+	a.Version = mygo.App.Version()
+
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
 

@@ -264,6 +264,34 @@ func TestSetupMovesToAnotherKeyboard(t *testing.T) {
 	}
 }
 
+func TestUpdateCheck(t *testing.T) {
+	for _, c := range []struct {
+		current string
+		tag     string
+		want    string
+		fails   bool
+	}{
+		{current: "0.1.9", tag: "v0.1.10", want: "0.1.10"},
+		{current: "0.10.0", tag: "v0.9.9"},
+		{current: "0.2.0", tag: "v0.2.0"},
+		{current: "", tag: "v0.2.0", want: "0.2.0"},
+		{current: "0.1.0", tag: "login", fails: true},
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, "/releases/tag/"+c.tag, http.StatusFound)
+		}))
+		a, _ := newSimApp(t, 0x0106)
+		a.Version = c.current
+		a.releasesURL = srv.URL
+
+		got, err := a.CheckUpdate(t.Context())
+		if got.Version != c.want || (err != nil) != c.fails {
+			t.Errorf("%s with %s released gave %+v, %v", c.current, c.tag, got, err)
+		}
+		srv.Close()
+	}
+}
+
 func TestTwoProcessesShareTheRecord(t *testing.T) {
 	a, sim := newSimApp(t, 0x0106)
 	other := New(a.dir, connectTo(sim, 0x0106))

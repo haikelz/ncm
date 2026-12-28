@@ -18,6 +18,8 @@ import (
 	"ncm/internal/noir"
 )
 
+var version string // set by the Makefile
+
 const usage = `ncm controls a Noir Timeless82 v1 over its USB cable.
 
 Usage:
@@ -125,6 +127,8 @@ func serve(
 			return err
 		}
 	}
+
+	a.Version = version
 
 	l, err := net.Listen("tcp", *addr)
 	if err != nil {

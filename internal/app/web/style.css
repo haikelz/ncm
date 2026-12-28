@@ -51,7 +51,7 @@ header p,
   color: var(--quiet);
   font-size: 0.875rem;
 }
-#notice {
+.banner {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -143,8 +143,12 @@ header p,
   gap: 1.5rem 2rem;
 }
 #show-form h2,
-#allow h2 {
+#allow h2,
+#ncm-form > h2:first-child {
   margin-top: 0;
+}
+#ncm {
+  padding: 1.25rem 0;
 }
 #screens {
   margin-top: 0.75rem;
@@ -186,6 +190,9 @@ button,
   background: var(--panel);
   color: var(--ink);
   cursor: pointer;
+}
+a.button {
+  text-decoration: none;
 }
 button:hover,
 .button:hover {

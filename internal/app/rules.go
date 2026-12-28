@@ -76,7 +76,7 @@ func (a *App) SetRules(rules remap.Rules) error {
 
 	a.mu.Lock()
 	running := a.rules != nil
-	err := a.saveRules(func(s *State) { s.Rules = rules })
+	err := a.record(func(s *State) { s.Rules = rules })
 	a.mu.Unlock()
 
 	if err != nil || !running {
@@ -99,7 +99,7 @@ func (a *App) StartRules() error {
 	if !a.state.Rules.ChangesKeys() {
 		return noir.Refuse("no rule changes a key yet; add one and save it first")
 	}
-	if err := a.saveRules(func(s *State) { s.RulesOn = true }); err != nil {
+	if err := a.record(func(s *State) { s.RulesOn = true }); err != nil {
 		return err
 	}
 
@@ -120,7 +120,7 @@ func (a *App) StopRules() error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
-	return a.saveRules(func(s *State) { s.RulesOn = false })
+	return a.record(func(s *State) { s.RulesOn = false })
 }
 
 // RunRules runs the saved rules until ctx ends or they fail.
@@ -167,22 +167,6 @@ func (a *App) endRules() {
 		run.stop()
 		<-run.done
 	}
-}
-
-// saveRules needs a.mu.
-func (a *App) saveRules(change func(*State)) error {
-	if err := a.load(); err != nil {
-		return err
-	}
-
-	next := a.state
-	change(&next)
-	if err := writeJSON(a.statePath(), next); err != nil {
-		return err
-	}
-	a.state = next
-
-	return nil
 }
 
 func (a *App) followRules(ctx context.Context, run *rulesRun, rules remap.Rules) {

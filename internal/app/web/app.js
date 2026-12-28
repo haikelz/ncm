@@ -1089,6 +1089,47 @@ $("use-setup").addEventListener("change", async (e) => {
   load();
 });
 
+// NCM itself
+
+let about;
+async function loadAbout() {
+  about = await api("GET", "app");
+  for (const [name, on] of Object.entries(about.options)) $("ncm-form").elements[name].checked = on;
+  $("version").textContent = about.version ? `This is NCM ${about.version}.` : "This NCM has no version.";
+}
+
+async function checkUpdate() {
+  const update = await api("GET", "app/update");
+  $("update").hidden = !update.version;
+  if (update.version) {
+    $("update").firstElementChild.textContent = `NCM ${update.version} is out.`;
+    $("update").lastElementChild.href = update.url;
+  }
+
+  return update.version;
+}
+
+$("ncm-form").addEventListener("submit", (e) => e.preventDefault());
+$("ncm-form").addEventListener("change", async (e) => {
+  const { name, checked } = e.target;
+  try {
+    await api("PUT", "app", { [name]: checked });
+    toast("Saved.");
+  } catch (err) {
+    e.target.checked = !checked;
+    toast(err.message);
+  }
+});
+$("check-update").onclick = async (e) => {
+  e.target.disabled = true;
+  try {
+    if (!(await checkUpdate())) toast("You have the newest version.");
+  } catch (err) {
+    toast(err.message);
+  } finally {
+    e.target.disabled = false;
+  }
+};
 // Tabs
 
 const tabs = [...document.querySelectorAll("[role=tab]")];
@@ -1101,6 +1142,7 @@ function showTab(id) {
     t.tabIndex = on ? 0 : -1;
     $(t.getAttribute("aria-controls")).hidden = !on;
   }
+  $("panels").hidden = tab === "ncm";
   if (tab === "keys" && selectedKey !== null) showKey();
   drawBoard();
 }
@@ -1153,6 +1195,8 @@ $("key-form").elements.modifier.append(
   ...catalog.actions.find((g) => g.name === "Modifiers").actions.map((a) => option(a)),
 );
 $("area-zoom").max = catalog.maxZoom;
+await loadAbout().catch((e) => toast(e.message));
+if (about?.options.checkUpdates) checkUpdate().catch(() => {}); // being offline is no problem here
 await load();
 showTab(location.hash.slice(1));
 drawFrame();

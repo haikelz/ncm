@@ -1,10 +1,11 @@
+export VERSION = $(shell sed -n 's/^  "version": "\(.*\)",$$/\1/p' mygo.json)
 PREFIX ?= $(HOME)/.local
 NFPM = go run github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.2 package --config packaging/linux/nfpm.yaml --packager
 
 .PHONY: build install uninstall packages macos lint test
 
 build:
-	CGO_ENABLED=0 go build -trimpath -o dist/ncm .
+	CGO_ENABLED=0 go build -trimpath -ldflags "-X main.version=$(VERSION)" -o dist/ncm .
 	go tool mygo build
 
 # Adds NCM to the current user's app menu.
@@ -17,7 +18,6 @@ uninstall:
 	sh dist/linux-$$(go env GOARCH)/install.sh --uninstall
 
 # Builds dist/packages for Debian, Fedora and Arch Linux, on 64-bit Intel and AMD computers.
-packages: export VERSION = $(shell sed -n 's/^  "version": "\(.*\)",$$/\1/p' mygo.json)
 packages: build
 	rm -rf dist/packages
 	mkdir -p dist/packages

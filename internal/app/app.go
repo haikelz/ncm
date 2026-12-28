@@ -39,6 +39,8 @@ type State struct {
 	Rules   remap.Rules `json:"rules,omitzero"`
 	RulesOn bool        `json:"rulesOn,omitempty"`
 
+	Options Options `json:"options,omitzero"`
+
 	DisplayDay     string `json:"displayDay,omitempty"`
 	DisplayUpdates int    `json:"displayUpdates,omitempty"`
 }
@@ -102,12 +104,15 @@ func Simulated() Connector {
 }
 
 type App struct {
+	Version string // of NCM itself
+
 	mu          sync.Mutex
 	dir         string
 	connect     Connector
 	info        hid.Info
 	state       State
 	backedUp    bool
+	releasesURL string
 	live        *liveRun
 	liveProblem string
 
@@ -148,8 +153,9 @@ func Default(sim bool) (*App, error) {
 // New returns an app that saves rules but does not change typed keys.
 func New(dir string, connect Connector) *App {
 	return &App{
-		dir:     dir,
-		connect: connect,
+		dir:         dir,
+		connect:     connect,
+		releasesURL: releasesURL,
 		typed: TypedKeys{
 			Change:  changeNothing,
 			Allowed: func() bool { return true },
@@ -286,6 +292,22 @@ func (a *App) writeBlock(d *noir.Device, raw noir.Raw) string {
 	}
 
 	return ""
+}
+
+// record saves a change of NCM's own record only. It needs a.mu.
+func (a *App) record(change func(*State)) error {
+	if err := a.load(); err != nil {
+		return err
+	}
+
+	next := a.state
+	change(&next)
+	if err := writeJSON(a.statePath(), next); err != nil {
+		return fmt.Errorf("save record: %w", err)
+	}
+	a.state = next
+
+	return nil
 }
 
 func versionText(v uint16) string {

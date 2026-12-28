@@ -48,6 +48,10 @@ var messages = []struct {
 		text: "The keyboard has settings that NCM does not know, so NCM changed nothing.",
 	},
 	{
+		err:  errReleases,
+		text: "NCM could not look for a new version. Check your internet connection and try again.",
+	},
+	{
 		err:  ErrBackup,
 		text: "NCM could not save a backup, so it changed nothing. Check that your disk has free space.",
 	},

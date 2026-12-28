@@ -13,9 +13,13 @@
       <h1>Noir Timeless82</h1>
       <p id="device">Connecting…</p>
     </header>
-    <div id="notice" role="alert" hidden>
+    <div id="notice" class="banner" role="alert" hidden>
       <p></p>
       <button id="retry" type="button">Try again</button>
+    </div>
+    <div id="update" class="banner" hidden>
+      <p></p>
+      <a class="button" target="_blank" rel="noreferrer">Download</a>
     </div>
     <main>
       <section id="board" aria-label="Keyboard"></section>
@@ -26,6 +30,7 @@
         <button role="tab" id="tab-macros" aria-controls="macros" type="button">Macros</button>
         <button role="tab" id="tab-screen" aria-controls="screen" type="button">Display</button>
         <button role="tab" id="tab-system" aria-controls="system" type="button">Settings</button>
+        <button role="tab" id="tab-ncm" aria-controls="ncm" type="button">NCM</button>
       </div>
       <fieldset id="panels">
         <section role="tabpanel" id="light" aria-labelledby="tab-light" hidden>
@@ -348,6 +353,20 @@
           </div>
         </section>
       </fieldset>
+      <section role="tabpanel" id="ncm" aria-labelledby="tab-ncm" hidden>
+        <form id="ncm-form">
+          <h2>New versions</h2>
+          <label class="check"
+            ><input type="checkbox" name="checkUpdates" /> Look for a new version when NCM opens</label
+          >
+          <p class="quiet">
+            This asks github.com for the newest version number. NCM uses the internet for nothing else, and
+            never updates itself.
+          </p>
+          <div class="actions"><button type="button" id="check-update">Look now</button></div>
+          <p class="quiet" id="version"></p>
+        </form>
+      </section>
     </main>
     <p id="toast" role="status"></p>
   </body>
