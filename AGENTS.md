@@ -44,6 +44,8 @@ Try changes with `ncm serve --sim`. The simulator never touches a real keyboard.
 - Ask the owner before you send a command to the real keyboard that NCM has not sent before.
 - Never send command `04` or a firmware update command. They can damage the keyboard.
 - Send changes only through `App.write`. It checks the firmware version and saves a backup first.
+- Many keyboards share the dongle's USB ID, and a wrong one may type what NCM sends. Talk to a dongle only when
+  `Options.Dongle` is on.
 - Keep bytes that NCM cannot name. `Device.Contents` marks them with `Unknown:`, and saving writes them back.
 - Text for the person using NCM goes through `noir.Refuse` or `internal/app/message.go`. The page never shows
   another error's text.

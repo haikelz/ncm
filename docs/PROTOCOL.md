@@ -114,8 +114,8 @@ bytes.
 
 ## Dongle and Bluetooth (firmware, app)
 
-**The firmware accepts commands over the 2.4G dongle and ignores them over Bluetooth.** NCM uses only the
-cable. Nobody has tried the dongle with NCM yet.
+**The firmware accepts commands over the 2.4G dongle and ignores them over Bluetooth.** NCM can use the dongle when
+the person turns that on. Nobody has tried it on a real one yet.
 
 - The main loop calls the command handler (`2001b9d0`) in modes 1 and 2 (`20007fb4`, `2000802c`). The branch for
   Bluetooth, mode 0 (`20007f60`), never calls it.
@@ -126,8 +126,17 @@ cable. Nobody has tried the dongle with NCM yet.
   `04` (app: `402970`). That is EVision's stock 2.4G receiver.
   [Wireless-Device-Battery-Monitor](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/main/src/drivers/evision.rs)
   reads the battery of related keyboards through it with command `1a`, with replies after up to about a second.
-- Unknown: whether this keyboard's dongle has that ID, whether large writes arrive complete, and how to read the
-  keyboard's firmware version, because the USB version is then the dongle's.
+- The same project reports two problems with other keyboards on this receiver. One receiver that never answers typed
+  each request as key presses into the window in front. Another returned the request itself long before the answer.
+  NCM therefore never talks to a receiver by itself. A returned request ends NCM's first read with an error,
+  because it does not start with `aa 55`.
+- The USB version is the dongle's, so it says nothing about the keyboard. NCM records the device information (`03`) of a
+  keyboard with firmware 1.06 on the cable, and changes settings over the dongle only when it reads the same bytes.
+  Byte 4 is probably the low byte of the firmware version: a real keyboard with 1.06 answered `aa 55 00 00 06 80 18`,
+  and the 1.06 image contains the same bytes. No other version has been compared.
+- NCM waits three seconds for each reply, and does not send live colors over the dongle.
+- Unknown: whether this keyboard's dongle has that ID, which of its interfaces takes commands, and whether large writes
+  arrive complete.
 
 ## Settings block (app: `49b470`)
 
@@ -236,3 +245,4 @@ changed firmware, which NCM does not do.
    macros and no key colors at the time.
 3. Per-key colors and macros appear as sent, and live colors are visible in every lighting effect.
 4. N-key rollover on and off match what the keyboard does.
+5. The dongle's USB ID and interfaces, then reading `03`, `05` and `1a` through it, before any write.

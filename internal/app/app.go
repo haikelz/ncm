@@ -32,6 +32,7 @@ var (
 // other sets and the names exist only here.
 type State struct {
 	Factory []byte                   `json:"factory,omitempty"`
+	Info    []byte                   `json:"info,omitempty"` // of a keyboard with the tested firmware, seen on the cable
 	Keymap  map[int]string           `json:"keymap,omitempty"`
 	Macros  []noir.Macro             `json:"macros,omitempty"`
 	Colors  map[int]map[int]noir.RGB `json:"colors,omitempty"`
@@ -64,6 +65,7 @@ type Backup struct {
 
 type Status struct {
 	Name         string        `json:"name"`
+	Dongle       bool          `json:"dongle"`
 	Path         string        `json:"path"`
 	Version      string        `json:"version"`
 	Profile      int           `json:"profile"`
@@ -73,16 +75,16 @@ type Status struct {
 	Raw          noir.Raw      `json:"-"`
 }
 
-// Connector finds and opens a keyboard.
-type Connector func(ctx context.Context) (hid.Info, noir.Transport, error)
+// Connector finds and opens a keyboard, through its dongle only when dongle is true.
+type Connector func(ctx context.Context, dongle bool) (hid.Info, noir.Transport, error)
 
-func Hardware(ctx context.Context) (hid.Info, noir.Transport, error) {
-	info, err := hid.Find()
+func Hardware(ctx context.Context, dongle bool) (hid.Info, noir.Transport, error) {
+	info, err := hid.Find(dongle)
 	if err != nil {
 		return hid.Info{}, nil, err
 	}
 
-	c, err := hid.Open(ctx, info.Path)
+	c, err := hid.Open(ctx, info)
 	if err != nil {
 		return hid.Info{}, nil, err
 	}
@@ -99,7 +101,7 @@ func Simulated() Connector {
 		Version: noir.SimVersion,
 	}
 
-	return func(context.Context) (hid.Info, noir.Transport, error) {
+	return func(context.Context, bool) (hid.Info, noir.Transport, error) {
 		return info, sim, nil
 	}
 }
@@ -200,8 +202,8 @@ func (a *App) State() (State, error) {
 
 // read opens the keyboard for one operation only, unless live lights already hold it open. The
 // interface also carries typed keys, so NCM does not keep it open without a need, and hid.Open
-// lets one process in at a time. The state is read after that, because another ncm process may
-// have just changed it.
+// lets one process in at a time. The state is read again after that, because another ncm process
+// may have just changed it.
 func (a *App) read(ctx context.Context, fn func(d *noir.Device) error) (err error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -210,14 +212,27 @@ func (a *App) read(ctx context.Context, fn func(d *noir.Device) error) (err erro
 		return a.use(ctx, a.live.transport, fn)
 	}
 
-	info, t, err := a.connect(ctx)
+	t, err := a.open(ctx)
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, t.Close()) }()
-	a.info = info
 
 	return a.use(ctx, t, fn)
+}
+
+func (a *App) open(ctx context.Context) (noir.Transport, error) {
+	if err := a.load(); err != nil {
+		return nil, err
+	}
+
+	info, t, err := a.connect(ctx, a.state.Options.Dongle)
+	if err != nil {
+		return nil, err
+	}
+	a.info = info
+
+	return t, nil
 }
 
 func (a *App) use(
@@ -254,6 +269,7 @@ func (a *App) write(
 
 		next := a.state
 		next.Factory = raw.Factory
+		next.Info = raw.Info
 
 		if !a.backedUp {
 			if _, err := a.saveBackup(ctx, d, raw); err != nil {
@@ -276,10 +292,15 @@ func (a *App) write(
 
 // writeBlock explains why this keyboard must not be written to, or returns nothing.
 func (a *App) writeBlock(d *noir.Device, raw noir.Raw) string {
-	if a.info.Version != testedVersion {
+	version := a.firmware(raw)
+	if version == 0 {
+		return "NCM cannot check this keyboard's firmware through the dongle, so it only reads from it; " +
+			"open NCM once with the cable connected, then use the dongle again"
+	}
+	if version != testedVersion {
 		return fmt.Sprintf(
 			"firmware %s is not the version NCM knows (%s), so NCM only reads from this keyboard",
-			versionText(a.info.Version),
+			versionText(version),
 			versionText(testedVersion),
 		)
 	}
@@ -294,6 +315,37 @@ func (a *App) writeBlock(d *noir.Device, raw noir.Raw) string {
 	}
 
 	return ""
+}
+
+// firmware returns 0 when it is unknown. Through a dongle, USB gives the dongle's version, so NCM
+// compares the keyboard's information block with the one it saw on the cable.
+func (a *App) firmware(raw noir.Raw) uint16 {
+	switch {
+	case !a.info.Dongle:
+		return a.info.Version
+	case bytes.Equal(a.state.Info, raw.Info):
+		return testedVersion
+	}
+
+	return 0
+}
+
+// recognize records a keyboard on the cable, or forgets it when its firmware is not the tested one.
+func (a *App) recognize(d *noir.Device, raw noir.Raw) error {
+	var known []byte
+	if a.writeBlock(d, raw) == "" {
+		known = raw.Info
+	}
+	if a.info.Dongle || bytes.Equal(a.state.Info, known) {
+		return nil
+	}
+
+	return a.record(func(s *State) {
+		s.Info = known
+		if known != nil {
+			s.Factory = raw.Factory
+		}
+	})
 }
 
 // record saves a change of NCM's own record only. It needs a.mu.
@@ -313,6 +365,10 @@ func (a *App) record(change func(*State)) error {
 }
 
 func versionText(v uint16) string {
+	if v == 0 {
+		return "unknown"
+	}
+
 	return fmt.Sprintf("%x.%02x", v>>8, v&0xff)
 }
 
@@ -325,10 +381,15 @@ func (a *App) Status(ctx context.Context) (Status, error) {
 			return err
 		}
 
+		if err := a.recognize(d, raw); err != nil {
+			return err
+		}
+
 		s = Status{
 			Name:         a.info.Name,
+			Dongle:       a.info.Dongle,
 			Path:         a.info.Path,
-			Version:      versionText(a.info.Version),
+			Version:      versionText(a.firmware(raw)),
 			Profile:      raw.Profile,
 			MacroBytes:   d.MacroCapacity(),
 			WriteBlocked: a.writeBlock(d, raw),
@@ -541,7 +602,7 @@ func (a *App) saveBackup(
 	path := filepath.Join(a.dir, "backups", now.Format("2006-01-02T15-04-05.000")+".json")
 	backup := Backup{
 		Created: now,
-		Version: a.info.Version,
+		Version: a.firmware(raw),
 		Raw:     raw,
 		Memory:  &memory,
 		State:   a.state,

@@ -27,7 +27,7 @@ connection. NCM is an independent project and is not made by Noir.
 | --- | --- |
 | A Noir Timeless82 **v1** | Its small display is black and white. The v2 has a color display and does not work with NCM. |
 | Firmware 1.06 | NCM shows the version at the top right. With another version, NCM shows your settings but changes nothing. |
-| The USB cable | Set the switch under the keyboard to wired mode. NCM cannot reach the keyboard over Bluetooth or the 2.4G dongle. |
+| The USB cable | Set the switch under the keyboard to wired mode. NCM cannot reach the keyboard over Bluetooth. The [2.4G dongle](#use-the-24g-dongle) is an experiment. |
 | Linux, or macOS 13 or later | On Windows, use Noir's own software. |
 
 ## What you can do
@@ -46,7 +46,7 @@ connection. NCM is an independent project and is not made by Noir.
 | Settings | Polling rate, N-key rollover, Windows key lock, WASD swap, clock | Partly |
 | Settings, Backup | Saves and restores settings, keys, macros and key colors | Saving works; restoring keys, macros and colors is not tried yet |
 | Settings, Share | Puts lights, keys and macros in one file for another Timeless82 | Not yet |
-| NCM | Background, start at login and new versions | Does not need one |
+| NCM | Background, start at login, the dongle and new versions | Dongle: not yet |
 
 "Not yet" means that the feature works with NCM's simulated keyboard only. **The macOS app opens
 on a Mac, but nobody has tried it with a keyboard there yet.** On macOS, live lights and the live display can follow CPU load only, and there are no rules.
@@ -75,8 +75,9 @@ You need a 64-bit Intel or AMD computer.
 4. Open **NCM** from your app menu. The firmware version and battery level appear at the top right.
 
 > [!NOTE]
-> The package lets the person at this computer configure the keyboard. The channel that carries settings also carries
-> the keys you type, so any program you run could read them. NCM discards them.
+> The package lets the person at this computer configure the keyboard, by cable or through its dongle. The channel that
+> carries settings also carries the keys you type, so any program you run could read them. NCM discards them. The same
+> holds for other keyboards that use the same dongle.
 
 To update NCM, download the new file and repeat step 2. NCM does not update itself, but it can
 [tell you about new versions](#hear-about-new-versions).
@@ -266,6 +267,20 @@ window.
 To see the window again, open NCM from your app menu. Some desktops also show an NCM icon; GNOME needs the AppIndicator
 extension for that. To stop NCM completely, press **Quit NCM** on the same page.
 
+### Use the 2.4G dongle
+
+> [!WARNING]
+> Nobody has tried this with a real Timeless82 dongle yet. Many keyboards use the same kind of dongle, and a wrong one may
+> type random keys when NCM talks to it. Turn this on only with the dongle of your Timeless82.
+
+1. Open NCM once with the cable connected, so that it recognizes your keyboard. Without this, NCM only shows settings
+   through the dongle and changes nothing.
+2. Open the **NCM** page and turn on **Use the dongle when the cable is not connected**.
+3. Set the switch under the keyboard to 2.4G and unplug the cable. If NCM is already open, close its
+   window and open it again.
+
+Live lights and key rules still need the cable.
+
 ### Hear about new versions
 
 Open **NCM** and turn on **Look for a new version when NCM opens**, or press **Look now**. NCM then asks github.com for
@@ -287,16 +302,17 @@ only thing NCM uses the internet for.
 
 | What you see | What to do |
 | --- | --- |
-| "No Timeless82 found on USB" | Connect the cable and set the switch under the keyboard to wired mode. Then press **Try again**. |
+| "No Timeless82 found" | Connect the cable and set the switch under the keyboard to wired mode. Then press **Try again**. |
 | "NCM has no permission to open the keyboard" (Linux) | Unplug the cable and plug it back in. If you built NCM yourself, do step 3 of [Build and install from source](#build-and-install-from-source). |
 | "macOS blocks NCM from the keyboard" | Allow NCM under Input Monitoring, then quit and reopen it. |
 | "NCM has no permission to change typed keys" | Do step 1 of [Change keys with rules](#change-keys-with-rules). |
 | "The permission is set, but not active yet" | Unplug the cable and plug it back in. |
+| "NCM cannot check this keyboard's firmware through the dongle" | Open NCM once with the cable connected. Then use the dongle again. |
 | "Another program already changes this keyboard's keys" | Close other key remappers, such as keyd, kanata or Input Remapper. |
 | "NCM cannot see which app is in front" | Follow the [setup for apps](#change-keys-and-lights-for-each-app). Log out and in after you install the extension. |
 | "The display changed 100 times today" | Wait until tomorrow. You can still send your own pictures. |
 | "Another NCM is using the keyboard" | Wait a few seconds and try again. If it stays, close other NCM windows and stop `ncm serve`. |
-| "The keyboard did not answer" | Unplug the cable, plug it back in and try again. |
+| "The keyboard did not answer" | Unplug the cable, plug it back in and try again. With the dongle, press a key to wake the keyboard, then try again. |
 | "NCM only reads from this keyboard" | Your firmware is not 1.06. NCM changes nothing, to protect the keyboard. |
 | The NCM window does not open (Linux) | Run `ncm-desktop` in a terminal to see the error. On Ubuntu, install the download: Ubuntu blocks the window of an NCM that you built yourself. |
 | `ncm: command not found` | If you built NCM yourself, add `~/.local/bin` to your `PATH`. The macOS download has no `ncm` command. |
@@ -309,10 +325,6 @@ The keyboard itself has no way to do these:
 - Turn off, restart, or switch between cable, Bluetooth and 2.4G. The switch under the keyboard decides.
 - Replace the NOIR logo at startup, which is part of the firmware.
 - Show color or gray on the display.
-
-NCM itself does not do these:
-
-- Work through the 2.4G dongle. The keyboard's firmware accepts settings that way, but NCM does not support it yet.
 
 ## Use the command line
 

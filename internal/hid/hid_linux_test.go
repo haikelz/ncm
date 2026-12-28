@@ -10,6 +10,8 @@ import (
 	"testing"
 )
 
+const cableUevent = "0003:0000320F:00005055"
+
 // These are the start of the real descriptors of interfaces 0, 1 and 2.
 const (
 	typingDesc = "05010906a101050719e029e7"
@@ -60,26 +62,30 @@ func TestFindPicksTheConfigurationInterface(t *testing.T) {
 	root := t.TempDir()
 	class := filepath.Join(root, "class")
 	addNode(t, root, "hidraw0", "0-0:0.0", "0018:000004F3:00003140", configDesc)
-	addNode(t, root, "hidraw1", "3-2:1.0", hidID, typingDesc)
-	addNode(t, root, "hidraw3", "3-2:1.2", hidID, otherDesc)
+	addNode(t, root, "hidraw1", "3-2:1.0", cableUevent, typingDesc)
+	addNode(t, root, "hidraw3", "3-2:1.2", cableUevent, otherDesc)
 
-	if _, err := find(class); !errors.Is(err, ErrNotFound) {
+	if _, err := find(class, cableID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("without the configuration interface: %v", err)
 	}
 
-	addNode(t, root, "hidraw2", "3-2:1.1", hidID, configDesc)
+	addNode(t, root, "hidraw2", "3-2:1.1", cableUevent, configDesc)
 	want := Info{
 		Path:    "/dev/hidraw2",
 		Name:    "Telink USB Gaming Keyboard",
 		Version: 0x0106,
 	}
 
-	got, err := find(class)
+	got, err := find(class, cableID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got != want {
 		t.Errorf("got %+v, want %+v", got, want)
+	}
+
+	if _, err := find(class, dongleID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("the cable was taken for a dongle: %v", err)
 	}
 }
 

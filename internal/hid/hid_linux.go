@@ -13,18 +13,18 @@ import (
 	"syscall"
 )
 
-const hidID = "0003:0000320F:00005055"
-
 // configCollection is the start of the vendor collection (usage page FF1C, usage 92,
 // report ID 04) that carries configuration packets.
 var configCollection = []byte{0x06, 0x1c, 0xff, 0x09, 0x92, 0xa1, 0x01, 0x85, configID}
 
-// Find locates the hidraw node of the configuration interface. It only reads sysfs.
-func Find() (Info, error) {
-	return find("/sys/class/hidraw")
+// findProduct only reads sysfs.
+func findProduct(product int) (Info, error) {
+	return find("/sys/class/hidraw", product)
 }
 
-func find(root string) (Info, error) {
+func find(root string, product int) (Info, error) {
+	hidID := fmt.Sprintf("HID_ID=0003:%08X:%08X", vendorID, product)
+
 	nodes, err := filepath.Glob(filepath.Join(root, "hidraw*"))
 	if err != nil {
 		return Info{}, fmt.Errorf("list hidraw devices: %w", err)
@@ -34,7 +34,7 @@ func find(root string) (Info, error) {
 		dev := filepath.Join(node, "device")
 
 		uevent, err := os.ReadFile(filepath.Join(dev, "uevent"))
-		if err != nil || !strings.Contains(string(uevent), "HID_ID="+hidID) {
+		if err != nil || !strings.Contains(string(uevent), hidID) {
 			continue
 		}
 
@@ -95,12 +95,12 @@ type Conn struct {
 	done    chan struct{}
 }
 
-func Open(ctx context.Context, path string) (*Conn, error) {
-	f, err := os.OpenFile(path, os.O_RDWR|syscall.O_NONBLOCK, 0)
+func Open(ctx context.Context, info Info) (*Conn, error) {
+	f, err := os.OpenFile(info.Path, os.O_RDWR|syscall.O_NONBLOCK, 0)
 	if errors.Is(err, fs.ErrPermission) {
 		return nil, fmt.Errorf(
 			"open %s: %w; replug the keyboard; if you built NCM yourself, first install packaging/linux/70-noir-timeless82.rules",
-			path,
+			info.Path,
 			ErrNoPermission,
 		)
 	}

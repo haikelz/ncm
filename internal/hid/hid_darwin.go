@@ -15,8 +15,6 @@ import (
 )
 
 const (
-	vendorID    = 0x320f
-	productID   = 0x5055
 	configPage  = 0xff1c
 	configUsage = 0x92
 
@@ -129,7 +127,7 @@ func number(device uintptr, name string) int32 {
 }
 
 // findDevice returns the configuration interface. The caller releases it.
-func findDevice() (uintptr, error) {
+func findDevice(product int) (uintptr, error) {
 	if err := load(); err != nil {
 		return 0, err
 	}
@@ -155,7 +153,7 @@ func findDevice() (uintptr, error) {
 
 	for _, d := range devices {
 		if number(d, "VendorID") == vendorID &&
-			number(d, "ProductID") == productID &&
+			number(d, "ProductID") == int32(product) &&
 			hidDeviceConforms(d, configPage, configUsage) {
 			return cfRetain(d), nil
 		}
@@ -164,9 +162,8 @@ func findDevice() (uintptr, error) {
 	return 0, ErrNotFound
 }
 
-// Find locates the configuration interface without opening it.
-func Find() (Info, error) {
-	d, err := findDevice()
+func findProduct(product int) (Info, error) {
+	d, err := findDevice(product)
 	if err != nil {
 		return Info{}, err
 	}
@@ -203,8 +200,13 @@ var (
 )
 
 // Open opens the interface that Find found. macOS has no device path to open, so it looks again.
-func Open(ctx context.Context, _ string) (*Conn, error) {
-	device, err := findDevice()
+func Open(ctx context.Context, info Info) (*Conn, error) {
+	product := cableID
+	if info.Dongle {
+		product = dongleID
+	}
+
+	device, err := findDevice(product)
 	if err != nil {
 		return nil, err
 	}

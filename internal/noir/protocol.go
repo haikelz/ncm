@@ -14,7 +14,7 @@ const (
 	headerLen  = 8
 	chunkLen   = packetLen - headerLen
 	reportID   = 0x04
-	replyWait  = time.Second
+	replyWait  = 3 * time.Second // replies through a dongle can take more than a second
 	settleWait = 10 * time.Millisecond
 )
 

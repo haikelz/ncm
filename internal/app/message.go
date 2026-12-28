@@ -20,6 +20,10 @@ var messages = []struct {
 		text: "No Timeless82 found on USB. Connect the cable and set the switch under the keyboard to wired mode.",
 	},
 	{
+		err:  hid.ErrDongleOff,
+		text: "No Timeless82 found on the cable. To use the 2.4G dongle, turn it on on the NCM page. Otherwise connect the cable and set the switch under the keyboard to wired mode.",
+	},
+	{
 		err:  hid.ErrNoPermission,
 		text: "NCM has no permission to open the keyboard. Unplug the cable and plug it back in. If you built NCM yourself, first install the udev rule from the README.",
 	},
@@ -37,7 +41,7 @@ var messages = []struct {
 	},
 	{
 		err:  context.DeadlineExceeded,
-		text: "The keyboard did not answer. Unplug the cable, plug it back in and try again.",
+		text: "The keyboard did not answer. Unplug the cable, plug it back in and try again. If you use the dongle, press a key to wake the keyboard first.",
 	},
 	{
 		err:  noir.ErrNotKept,

@@ -131,11 +131,16 @@ func (a *App) startLive(ctx context.Context, id string) (*liveRun, error) {
 		return nil, noir.Refuse("other live lights just started; try again")
 	}
 
-	info, t, err := a.connect(ctx)
+	t, err := a.open(ctx)
 	if err != nil {
 		return nil, err
 	}
-	a.info = info
+	if a.info.Dongle {
+		return nil, errors.Join(
+			noir.Refuse("live lights send too much for the dongle; connect the cable to use them"),
+			t.Close(),
+		)
+	}
 
 	d, err := a.openForLive(ctx, t)
 	if err != nil {

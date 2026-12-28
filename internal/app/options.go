@@ -6,6 +6,7 @@ import "fmt"
 type Options struct {
 	Background   bool `json:"background"` // keep running after the window closes
 	CheckUpdates bool `json:"checkUpdates"`
+	Dongle       bool `json:"dongle"`
 }
 
 // Window is what NCM can do only when it runs in a window of its own.

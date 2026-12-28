@@ -18,16 +18,44 @@ const (
 
 var (
 	ErrNotFound     = errors.New("no Timeless82 found on USB; connect the cable and set the keyboard to wired mode")
+	ErrDongleOff    = errors.New("no Timeless82 found on the cable, and NCM may not use the 2.4G dongle")
 	ErrBusy         = errors.New("another ncm process is using the keyboard")
 	ErrDisconnected = errors.New("keyboard disconnected")
 	ErrNoPermission = errors.New("no permission to open the keyboard")
 	ErrMacBlocked   = errors.New("macOS blocks NCM from the keyboard")
 )
 
+// The dongle's ID belongs to a receiver that many other keyboards use too.
+const (
+	vendorID = 0x320f
+	cableID  = 0x5055
+	dongleID = 0x5088
+)
+
 type Info struct {
 	Path    string
 	Name    string
-	Version uint16 // USB bcdDevice, which is the firmware version
+	Version uint16 // USB bcdDevice, which is the firmware version, or the dongle's own version
+	Dongle  bool
+}
+
+// Find locates the configuration interface without opening it. The cable comes first.
+func Find(dongle bool) (Info, error) {
+	info, err := findProduct(cableID)
+	if !errors.Is(err, ErrNotFound) {
+		return info, err
+	}
+
+	info, err = findProduct(dongleID)
+	if err != nil {
+		return Info{}, err
+	}
+	if !dongle {
+		return Info{}, ErrDongleOff
+	}
+	info.Dongle = true
+
+	return info, nil
 }
 
 // lock keeps a second ncm process out, because each would receive the other's replies.

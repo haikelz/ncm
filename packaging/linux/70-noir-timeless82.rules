@@ -3,3 +3,7 @@
 # ATTRS match in one rule to hit the same parent, so the match takes two rules.
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="320f", ATTRS{idProduct}=="5055", ENV{NOIR_TIMELESS82}="1"
 SUBSYSTEM=="hidraw", ENV{NOIR_TIMELESS82}=="1", ATTRS{bInterfaceNumber}=="01", TAG+="uaccess"
+
+# The 2.4G dongle. Which of its interfaces takes settings is not known yet, so this covers them all.
+# Other keyboards with the same receiver match too.
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="320f", ATTRS{idProduct}=="5088", TAG+="uaccess"

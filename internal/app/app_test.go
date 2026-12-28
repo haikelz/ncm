@@ -16,7 +16,7 @@ import (
 )
 
 func connectTo(sim *noir.Sim, version uint16) Connector {
-	return func(context.Context) (hid.Info, noir.Transport, error) {
+	return func(context.Context, bool) (hid.Info, noir.Transport, error) {
 		return hid.Info{Version: version}, sim, nil
 	}
 }
@@ -200,6 +200,57 @@ func TestMacroChangeKeepsKeysOnTheRightMacro(t *testing.T) {
 	}
 }
 
+func TestDongleNeedsAKeyboardSeenOnTheCable(t *testing.T) {
+	a, sim := newSimApp(t, 0x0106)
+	link := hid.Info{Dongle: true, Version: 0x0106} // the dongle's own version must not count
+	allowed := false
+	a.connect = func(_ context.Context, dongle bool) (hid.Info, noir.Transport, error) {
+		allowed = dongle
+
+		return link, sim, nil
+	}
+	status := func() Status {
+		s, err := a.Status(t.Context())
+		must(t, err)
+
+		return s
+	}
+
+	if allowed {
+		t.Error("the dongle is on before anyone turned it on")
+	}
+	must(t, a.SetOptions(func(o *Options) error {
+		o.Dongle = true
+
+		return nil
+	}))
+	if s := status(); s.WriteBlocked == "" || s.Version != "unknown" || a.SyncClock(t.Context()) == nil {
+		t.Errorf("an unknown keyboard behind the dongle can change: %+v", s)
+	}
+	if !allowed {
+		t.Error("turning the dongle on had no effect")
+	}
+
+	link = hid.Info{Version: 0x0106}
+	status()
+	link = hid.Info{Dongle: true}
+	if s := status(); s.WriteBlocked != "" || s.Version != "1.06" {
+		t.Errorf("a known keyboard behind the dongle cannot change: %+v", s)
+	}
+	must(t, a.SyncClock(t.Context()))
+	if a.StartLive(t.Context(), "cpu") == nil {
+		t.Error("live lights started over the dongle")
+	}
+
+	// Other firmware on the cable makes NCM forget the keyboard.
+	link = hid.Info{Version: 0x0107}
+	status()
+	link = hid.Info{Dongle: true}
+	if status().WriteBlocked == "" {
+		t.Error("a keyboard with new firmware can change over the dongle")
+	}
+}
+
 func TestSetupMovesToAnotherKeyboard(t *testing.T) {
 	from, sim := newSimApp(t, 0x0106)
 	copy(sim.Keys[0][:], []byte{0x20, 0x03, 0x04}) // an action NCM cannot name
@@ -330,9 +381,9 @@ func TestLiveLightsShareTheKeyboard(t *testing.T) {
 	a, sim := newSimApp(t, 0x0106)
 	connections := 0
 	connect := a.connect
-	a.connect = func(ctx context.Context) (hid.Info, noir.Transport, error) {
+	a.connect = func(ctx context.Context, dongle bool) (hid.Info, noir.Transport, error) {
 		connections++
-		return connect(ctx)
+		return connect(ctx, dongle)
 	}
 
 	must(t, a.StartLive(t.Context(), "cpu"))
@@ -572,7 +623,7 @@ func TestPageSeesOnlyMessagesWrittenForIt(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			sim := noir.NewSim()
-			a := New(t.TempDir(), func(context.Context) (hid.Info, noir.Transport, error) {
+			a := New(t.TempDir(), func(context.Context, bool) (hid.Info, noir.Transport, error) {
 				return hid.Info{Version: 0x0106}, sim, c.connect
 			})
 

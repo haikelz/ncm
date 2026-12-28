@@ -76,7 +76,7 @@ async function loadStatus() {
 
 function showDevice() {
   $("device").textContent = status
-    ? `Firmware ${status.version} · profile ${status.profile + 1}`
+    ? `${status.dongle ? "2.4G dongle · firmware" : "Firmware"} ${status.version} · profile ${status.profile + 1}`
     : "Not connected";
 }
 
@@ -1120,7 +1120,10 @@ $("ncm-form").addEventListener("change", async (e) => {
   } catch (err) {
     e.target.checked = !checked;
     toast(err.message);
+    return;
   }
+
+  if (name === "dongle" && (!status || status.dongle)) load();
 });
 $("check-update").onclick = async (e) => {
   e.target.disabled = true;
