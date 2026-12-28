@@ -366,6 +366,23 @@ func TestLiveLightsReportALostKeyboard(t *testing.T) {
 	}
 }
 
+func TestLiveLightsResume(t *testing.T) {
+	a, sim := newSimApp(t, 0x0106)
+	must(t, a.StartLive(t.Context(), "cpu"))
+	a.StopLive() // as when NCM closes
+
+	next := New(a.dir, a.connect)
+	next.resumeLive(t.Context())
+	if next.Live().Running != "cpu" {
+		t.Error("live lights did not come back")
+	}
+	must(t, next.EndLive())
+	next.resumeLive(t.Context())
+	if next.Live().Running != "" || sim.Live {
+		t.Error("live lights that were turned off came back")
+	}
+}
+
 func TestLiveLightsNeedTestedFirmware(t *testing.T) {
 	a, sim := newSimApp(t, 0x0105)
 

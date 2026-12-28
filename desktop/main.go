@@ -33,12 +33,18 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	state, err := a.State()
+	if err != nil {
+		return err
+	}
 
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return fmt.Errorf("listen on this computer: %w", err)
 	}
 
+	w := &window{url: "http://" + l.Addr().String()}
+	a.Window = w
 	a.Version = mygo.App.Version()
 
 	ctx, stop := context.WithCancel(context.Background())
@@ -47,23 +53,17 @@ func run() error {
 	served := make(chan error, 1)
 	go func() { served <- a.Serve(ctx, l) }()
 
-	var window *mygo.Window
 	mygo.App.WhenReady(func() {
-		window = mygo.NewWindow(mygo.WindowOptions{
-			Title:  "NCM",
-			URL:    "http://" + l.Addr().String(),
-			Width:  1180,
-			Height: 940,
-			Page: mygo.PageOptions{
-				// Without a disk cache, an updated NCM never shows an old page.
-				Session: mygo.NewEphemeralSession(),
-			},
-		})
+		w.KeepRunning(state.Options.Background)
+		if !mygo.App.WasOpenedAtLogin() {
+			w.open()
+		}
 	})
-	mygo.App.OnSecondInstance(func([]string, string) {
-		if window != nil {
-			window.Restore()
-			window.Focus()
+	mygo.App.OnSecondInstance(func([]string, string) { w.open() })
+	mygo.App.OnActivate(func(bool) { w.open() })
+	mygo.App.OnWindowAllClosed(func() {
+		if !w.keepRunning.Load() {
+			mygo.App.Quit()
 		}
 	})
 	mygo.App.OnQuit(func() {

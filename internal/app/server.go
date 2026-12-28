@@ -49,6 +49,7 @@ func (a *App) Serve(ctx context.Context, l net.Listener) error {
 	defer cancel()
 
 	a.resumeRules()
+	a.resumeLive(ctx)
 
 	finished := make(chan error, 1)
 	go func() {
@@ -108,7 +109,9 @@ func (a *App) Handler() (http.Handler, error) {
 	mux.Handle("PUT /api/setup", endpoint(a.putSetup))
 	mux.Handle("GET /api/app", endpoint(a.getApp))
 	mux.Handle("PUT /api/app", endpoint(a.putApp))
+	mux.Handle("PUT /api/app/login", endpoint(a.putLogin))
 	mux.Handle("GET /api/app/update", endpoint(a.getUpdate))
+	mux.Handle("POST /api/app/quit", endpoint(a.postQuit))
 
 	// CrossOriginProtection stops other websites from sending changes. The host check stops
 	// a site that points its own name at 127.0.0.1 from reading the API.
@@ -218,7 +221,10 @@ func (a *App) putLive(r *http.Request) (any, error) {
 	}
 
 	if source == "" {
-		a.StopLive()
+		if err := a.EndLive(); err != nil {
+			return nil, err
+		}
+
 		return a.Live(), nil
 	}
 	if err := a.StartLive(r.Context(), source); err != nil {
@@ -460,8 +466,28 @@ func (a *App) putApp(r *http.Request) (any, error) {
 	return nil, a.SetOptions(func(o *Options) error { return decode(r, o) })
 }
 
+func (a *App) putLogin(r *http.Request) (any, error) {
+	var on bool
+	if err := decode(r, &on); err != nil {
+		return nil, err
+	}
+
+	return nil, a.SetOpenAtLogin(on)
+}
+
 func (a *App) getUpdate(r *http.Request) (any, error) {
 	return a.CheckUpdate(r.Context())
+}
+
+func (a *App) postQuit(*http.Request) (any, error) {
+	if a.Window == nil {
+		return nil, errInvalidRequest
+	}
+
+	// Quitting waits for this answer.
+	go a.Window.Quit()
+
+	return nil, nil
 }
 
 func decode(r *http.Request, v any) error {

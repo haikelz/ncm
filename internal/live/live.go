@@ -22,7 +22,8 @@ type Info struct {
 // Source calls show until ctx ends or it cannot continue.
 type Source struct {
 	Info
-	Run func(ctx context.Context, show Show) error
+	Asks bool // the system asks the person at each start, so NCM does not start it by itself
+	Run  func(ctx context.Context, show Show) error
 }
 
 const (

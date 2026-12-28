@@ -39,6 +39,7 @@ type State struct {
 	Rules   remap.Rules `json:"rules,omitzero"`
 	RulesOn bool        `json:"rulesOn,omitempty"`
 
+	Live    string  `json:"live,omitempty"` // the live lights that start when NCM opens
 	Options Options `json:"options,omitzero"`
 
 	DisplayDay     string `json:"displayDay,omitempty"`
@@ -105,6 +106,7 @@ func Simulated() Connector {
 
 type App struct {
 	Version string // of NCM itself
+	Window  Window // nil when the page is in a browser
 
 	mu          sync.Mutex
 	dir         string

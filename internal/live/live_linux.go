@@ -30,7 +30,8 @@ var Sources = []Source{
 			Name: "Screen",
 			Help: "Keys take the colors of your screen. Your desktop asks which screen to share.",
 		},
-		Run: screen,
+		Asks: true,
+		Run:  screen,
 	},
 	{
 		Info: Info{

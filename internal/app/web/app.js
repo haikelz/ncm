@@ -1095,6 +1095,8 @@ let about;
 async function loadAbout() {
   about = await api("GET", "app");
   for (const [name, on] of Object.entries(about.options)) $("ncm-form").elements[name].checked = on;
+  $("login").checked = about.opensAtLogin;
+  $("window-options").hidden = !about.window;
   $("version").textContent = about.version ? `This is NCM ${about.version}.` : "This NCM has no version.";
 }
 
@@ -1111,9 +1113,9 @@ async function checkUpdate() {
 
 $("ncm-form").addEventListener("submit", (e) => e.preventDefault());
 $("ncm-form").addEventListener("change", async (e) => {
-  const { name, checked } = e.target;
+  const { id, name, checked } = e.target;
   try {
-    await api("PUT", "app", { [name]: checked });
+    await (id === "login" ? api("PUT", "app/login", checked) : api("PUT", "app", { [name]: checked }));
     toast("Saved.");
   } catch (err) {
     e.target.checked = !checked;
@@ -1130,6 +1132,8 @@ $("check-update").onclick = async (e) => {
     e.target.disabled = false;
   }
 };
+$("quit").onclick = () => api("POST", "app/quit").catch((e) => toast(e.message));
+
 // Tabs
 
 const tabs = [...document.querySelectorAll("[role=tab]")];

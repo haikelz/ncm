@@ -48,11 +48,43 @@ func (a *App) Live() LiveStatus {
 }
 
 // StartLive replaces the live lights that already run. The keyboard's saved settings stay as
-// they are.
+// they are. NCM starts the same lights each time it opens, until EndLive.
 func (a *App) StartLive(ctx context.Context, id string) error {
-	_, err := a.startLive(ctx, id)
+	if _, err := a.startLive(ctx, id); err != nil {
+		return err
+	}
 
-	return err
+	a.mu.Lock()
+	defer a.mu.Unlock()
+
+	return a.record(func(s *State) { s.Live = id })
+}
+
+func (a *App) EndLive() error {
+	a.StopLive()
+
+	a.mu.Lock()
+	defer a.mu.Unlock()
+
+	return a.record(func(s *State) { s.Live = "" })
+}
+
+// resumeLive starts the live lights that were on when NCM last ended.
+func (a *App) resumeLive(ctx context.Context) {
+	state, err := a.State()
+	if err != nil {
+		return
+	}
+
+	i := slices.IndexFunc(a.liveSources(), func(s live.Source) bool { return s.ID == state.Live })
+	if i < 0 || a.liveSources()[i].Asks {
+		return
+	}
+	if _, err := a.startLive(ctx, state.Live); err != nil {
+		a.mu.Lock()
+		a.liveProblem = message("resume live lights: "+state.Live, err)
+		a.mu.Unlock()
+	}
 }
 
 // RunLive runs live lights until ctx ends or they fail.

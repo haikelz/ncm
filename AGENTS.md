@@ -6,7 +6,7 @@ and `docs/PROTOCOL.md` the keyboard's commands.
 ## Map
 
 - `main.go`: the command line
-- `desktop/`: the app window, made with mygo
+- `desktop/`: the app window, the icon and start at login, made with mygo
 - `internal/app/`: backups, safety checks, the local web server, and the page in `web/`
 - `internal/noir/`: the protocol, pictures, macros and the simulator
 - `internal/live/`: what the lights and the display can follow

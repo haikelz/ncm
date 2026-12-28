@@ -46,7 +46,7 @@ connection. NCM is an independent project and is not made by Noir.
 | Settings | Polling rate, N-key rollover, Windows key lock, WASD swap, clock | Partly |
 | Settings, Backup | Saves and restores settings, keys, macros and key colors | Saving works; restoring keys, macros and colors is not tried yet |
 | Settings, Share | Puts lights, keys and macros in one file for another Timeless82 | Not yet |
-| NCM | New versions | Does not need one |
+| NCM | Background, start at login and new versions | Does not need one |
 
 "Not yet" means that the feature works with NCM's simulated keyboard only. **The macOS app opens
 on a Mac, but nobody has tried it with a keyboard there yet.** On macOS, live lights and the live display can follow CPU load only, and there are no rules.
@@ -117,7 +117,8 @@ another **Color set** and press **Apply lighting**, NCM sends that set to the ke
 ![The Live lights choices, with Music selected](docs/images/live-lights.png)
 
 Under **Live lights** on the same page, choose what the keys follow and press **Apply live lights**. Your saved
-lighting comes back when you choose **Off** or close NCM.
+lighting comes back when you choose **Off** or quit NCM. NCM starts the same live lights again each time it opens, until
+you choose **Off**. Screen is the exception, because your desktop must ask you each time.
 
 | Choice | What the keys do | What it needs |
 | --- | --- | --- |
@@ -157,7 +158,7 @@ Windows software. A key marked **Unknown** has an action that NCM cannot name. N
 
 Rules do what the keyboard cannot do itself. For example, Caps Lock can be Esc when you tap it and Ctrl when you hold
 it, or Space can turn H, J, K and L into arrow keys while you hold it. Rules work on Linux, through the cable, while
-NCM is open.
+NCM runs.
 
 > [!WARNING]
 > After step 1, any program you run can read everything you type on this keyboard, and can type for you. Skip rules for
@@ -255,6 +256,15 @@ To use a file, press **Use a setup file**. It replaces those parts on your keybo
 
 > [!WARNING]
 > A macro can type anything on your computer. Use only setup files from people you trust.
+
+### Keep NCM running in the background
+
+Open **NCM**, the last page. **Keep NCM running when I close its window** lets live lights, the live display and key rules
+continue. **Start NCM in the background when I log in** brings back your live lights and key rules without showing the
+window.
+
+To see the window again, open NCM from your app menu. Some desktops also show an NCM icon; GNOME needs the AppIndicator
+extension for that. To stop NCM completely, press **Quit NCM** on the same page.
 
 ### Hear about new versions
 

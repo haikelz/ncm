@@ -144,7 +144,7 @@ header p,
 }
 #show-form h2,
 #allow h2,
-#ncm-form > h2:first-child {
+#ncm-form > :first-child > h2 {
   margin-top: 0;
 }
 #ncm {

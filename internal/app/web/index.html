@@ -72,8 +72,8 @@
           <form id="live-form">
             <h2 id="live-title">Live lights</h2>
             <p>
-              The keys follow your computer while NCM is open. Your saved lighting comes back when you turn
-              this off.
+              The keys follow your computer while NCM runs. Your saved lighting comes back when you turn this
+              off.
             </p>
             <div class="chips sources" role="radiogroup" aria-labelledby="live-title"></div>
             <p class="quiet help"></p>
@@ -126,8 +126,8 @@
           </p>
           <div id="rules-body">
             <p>
-              Rules change keys on this computer while NCM is open. The keyboard itself stays as it is, so
-              rules do not work over Bluetooth, the dongle or on another computer.
+              Rules change keys on this computer while NCM runs. The keyboard itself stays as it is, so rules
+              do not work over Bluetooth, the dongle or on another computer.
             </p>
             <div id="allow" class="rule" hidden>
               <h2>Allow NCM to change typed keys</h2>
@@ -213,8 +213,8 @@
           <form id="live-display-form">
             <h2 id="live-display-title">Live display</h2>
             <p>
-              The display follows your computer while NCM is open, in place of your pictures. Each change
-              wears the keyboard’s storage a little, so NCM makes at most 100 a day.
+              The display follows your computer while NCM runs, in place of your pictures. Each change wears
+              the keyboard’s storage a little, so NCM makes at most 100 a day.
             </p>
             <div class="chips sources" role="radiogroup" aria-labelledby="live-display-title"></div>
             <p class="quiet help"></p>
@@ -355,6 +355,20 @@
       </fieldset>
       <section role="tabpanel" id="ncm" aria-labelledby="tab-ncm" hidden>
         <form id="ncm-form">
+          <div id="window-options">
+            <h2>Background</h2>
+            <label class="check"
+              ><input type="checkbox" name="background" /> Keep NCM running when I close its window</label
+            >
+            <label class="check"
+              ><input type="checkbox" id="login" /> Start NCM in the background when I log in</label
+            >
+            <p class="quiet">
+              Live lights and key rules go on without the window, and start again with NCM. To see the window,
+              open NCM from your app menu. Some desktops also show an NCM icon.
+            </p>
+            <div class="actions"><button type="button" id="quit">Quit NCM</button></div>
+          </div>
           <h2>New versions</h2>
           <label class="check"
             ><input type="checkbox" name="checkUpdates" /> Look for a new version when NCM opens</label
